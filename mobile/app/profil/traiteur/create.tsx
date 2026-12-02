@@ -20,9 +20,10 @@ import * as ImagePicker from "expo-image-picker";
 import { getSecureToken } from "../../../utils/storage";
 import { apiFetch, getApiErrorMessage, getErrorMessage } from "../../../utils/api";
 import { PickedImage, uploadImage, validateImage } from "../../../utils/imageValidation";
-import { showErrorAlert, showSuccessAlert } from "../../../utils/alerts";
+import { showErrorAlert } from "../../../utils/alerts";
 import { CUISINES as CUISINES_PROPOSITIONS, ZONES as ZONES_PROPOSITIONS } from "../../../utils/constants";
 import AppKeyboardScrollView from "../../../components/AppKeyboardScrollView";
+import OrderEditModal from "../../../components/OrderEditModal";
 
 export default function CreateTraiteurScreen() {
   const router = useRouter();
@@ -40,6 +41,12 @@ export default function CreateTraiteurScreen() {
   ]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Pop-up de confirmation affichée une fois l'atelier créé
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const goToWorkshop = () => {
+    setShowSuccessModal(false);
+    router.replace("/profil/traiteur");
+  };
 
   // Verrou anti double soumission (l'état `loading` n'est pas encore à jour au second appui)
   const submittingRef = useRef(false);
@@ -193,13 +200,9 @@ export default function CreateTraiteurScreen() {
         return;
       }
 
-      // Le bouton reste désactivé jusqu'à la redirection ; l'alerte s'affiche aussi sur le web
+      // Le bouton reste désactivé jusqu'à la redirection, faite depuis la pop-up de confirmation
       succeeded = true;
-      showSuccessAlert(
-        "Félicitations !",
-        "Votre Atelier Traiteur Dabari a été créé avec succès !",
-        () => router.replace("/profil/traiteur"),
-      );
+      setShowSuccessModal(true);
     } catch (err) {
       console.error(err);
       setError(
@@ -475,6 +478,24 @@ export default function CreateTraiteurScreen() {
           </View>
         </AppKeyboardScrollView>
       </SafeAreaView>
+
+      {/* Pop-up de confirmation de création */}
+      <OrderEditModal
+        visible={showSuccessModal}
+        type="success"
+        service="plat"
+        title="Félicitations !"
+        subtitle="Votre atelier traiteur Dabari a été créé avec succès. Ajoutez maintenant vos plats pour recevoir vos premières commandes."
+        detailsTitle="VOTRE ATELIER"
+        details={[
+          { icon: "storefront-outline", label: "Nom", value: name.trim(), isHighlight: true },
+          { icon: "restaurant-outline", label: "Cuisines", value: selectedCuisines.join(", ") },
+          { icon: "location-outline", label: "Zones de livraison", value: selectedZones.join(", ") },
+        ]}
+        confirmLabel="Voir mon atelier"
+        onConfirm={goToWorkshop}
+        onCancel={goToWorkshop}
+      />
     </View>
   );
 }

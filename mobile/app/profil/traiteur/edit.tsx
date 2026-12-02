@@ -23,6 +23,7 @@ import { PickedImage, uploadImage, validateImage } from "../../../utils/imageVal
 import { showErrorAlert } from "../../../utils/alerts";
 import { CUISINES, ZONES } from "../../../utils/constants";
 import AppKeyboardScrollView from "../../../components/AppKeyboardScrollView";
+import OrderEditModal from "../../../components/OrderEditModal";
 
 export default function EditTraiteurProfileScreen() {
   const router = useRouter();
@@ -57,6 +58,12 @@ export default function EditTraiteurProfileScreen() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Pop-up de confirmation affichée une fois le profil enregistré
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const goToWorkshop = () => {
+    setShowSuccessModal(false);
+    router.replace("/profil/traiteur");
+  };
 
   // Verrou anti double soumission (l'état `saving` n'est pas encore à jour au second appui)
   const submittingRef = useRef(false);
@@ -183,9 +190,9 @@ export default function EditTraiteurProfileScreen() {
         return;
       }
 
-      // Le bouton reste désactivé jusqu'à la redirection
+      // Le bouton reste désactivé jusqu'à la redirection, faite depuis la pop-up de confirmation
       succeeded = true;
-      router.replace("/profil/traiteur");
+      setShowSuccessModal(true);
     } catch (err) {
       console.error("Erreur sauvegarde:", err);
       setError(
@@ -427,6 +434,24 @@ export default function EditTraiteurProfileScreen() {
           </View>
         </AppKeyboardScrollView>
       </SafeAreaView>
+
+      {/* Pop-up de confirmation d'enregistrement */}
+      <OrderEditModal
+        visible={showSuccessModal}
+        type="success"
+        service="plat"
+        title="Profil mis à jour !"
+        subtitle="Les modifications de votre atelier traiteur ont bien été enregistrées."
+        detailsTitle="VOTRE ATELIER"
+        details={[
+          { icon: "storefront-outline", label: "Nom", value: name.trim(), isHighlight: true },
+          { icon: "restaurant-outline", label: "Cuisines", value: selectedCuisines.join(", ") },
+          { icon: "location-outline", label: "Zones de livraison", value: selectedZones.join(", ") },
+        ]}
+        confirmLabel="Voir mon atelier"
+        onConfirm={goToWorkshop}
+        onCancel={goToWorkshop}
+      />
     </View>
   );
 }

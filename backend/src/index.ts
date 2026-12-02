@@ -16,6 +16,7 @@ import pushTokensRouter from "./routes/pushTokens";
 import { generalLimiter, authLimiter, authEmailLimiter, uploadLimiter } from "./middlewares/rateLimiter";
 import AuthMiddleware from "./middlewares/authMiddleware";
 import { idempotency } from "./middlewares/idempotency";
+import { enforceAppVersion, getAppVersionInfo } from "./middlewares/appVersion";
 import { hasDeclaredOrigins, isAllowedOrigin } from "./utils/origins";
 
 const jwtSecret = process.env.JWT_SECRET;
@@ -96,6 +97,12 @@ app.use(
     immutable: true,
   }),
 );
+
+// Mise à jour obligatoire de l'application mobile : version minimale consultable par l'application,
+// puis refus (426) des appels d'une version trop ancienne. Placé avant les limiteurs et les routes
+// pour que l'application soit prévenue quel que soit l'appel (envoi de fichiers compris).
+app.get("/api/app/version", getAppVersionInfo);
+app.use("/api", enforceAppVersion);
 
 // Envoi de fichiers : quota propre (60 envois par heure et par utilisateur) puis authentification,
 // montés AVANT le limiteur général pour que les envois ne consomment pas le quota des autres appels.

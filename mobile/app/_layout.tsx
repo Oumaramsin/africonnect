@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BottomNav from "../components/BottomNav";
+import ForceUpdateGate from "../components/ForceUpdateGate";
 import NetworkBanner from "../components/NetworkBanner";
 import PushNotificationsManager from "../components/PushNotificationsManager";
 import { hideSplash } from "../utils/splash";
@@ -35,6 +36,8 @@ export default function RootLayout() {
         <BottomNav />
         <NetworkBanner />
         <PushNotificationsManager />
+        {/* En dernier : la pop-up de mise à jour obligatoire passe au-dessus de tout */}
+        <ForceUpdateGate />
       </View>
     </SafeAreaProvider>
   );

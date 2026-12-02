@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -30,6 +30,7 @@ import { showErrorAlert } from "../../../utils/alerts";
 
 import { CUISINES } from "../../../utils/constants";
 import AppKeyboardScrollView from "../../../components/AppKeyboardScrollView";
+import OrderEditModal from "../../../components/OrderEditModal";
 
 export default function TraiteurDishFormScreen() {
   const router = useRouter();
@@ -53,7 +54,8 @@ export default function TraiteurDishFormScreen() {
     params?.is_available === "false" ? false : true,
   );
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  // Pop-up de confirmation affichée une fois le plat enregistré
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [imageUris, setImageUris] = useState<string[]>(() => {
@@ -74,13 +76,10 @@ export default function TraiteurDishFormScreen() {
   // Photos déjà envoyées (URI locale → URL distante) : une relance ne les renvoie pas et garde
   // un corps de requête identique (même clé d'idempotence, donc pas de plat en double)
   const uploadedUrlsRef = useRef(new Map<string, string>());
-  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
-    };
-  }, []);
+  const goToMenu = () => {
+    setShowSuccessModal(false);
+    router.replace("/profil/traiteur");
+  };
 
   const pickImages = async () => {
     const remainingSlots = MAX_IMAGES_PER_UPLOAD - imageUris.length;
@@ -138,7 +137,6 @@ export default function TraiteurDishFormScreen() {
   const handleSubmit = async () => {
     if (submittingRef.current) return;
     setError("");
-    setSuccess("");
 
     if (!name.trim()) {
       setError("Veuillez indiquer le nom du plat.");
@@ -229,16 +227,10 @@ export default function TraiteurDishFormScreen() {
         return;
       }
 
-      // Le bouton reste désactivé jusqu'à la redirection : aucun second envoi possible
+      // Le bouton reste désactivé jusqu'à la redirection, faite depuis la pop-up de confirmation :
+      // aucun second envoi possible
       succeeded = true;
-      setSuccess(
-        isEditing
-          ? "Plat mis à jour avec succès !"
-          : "Plat ajouté à votre carte avec succès !",
-      );
-      redirectTimerRef.current = setTimeout(() => {
-        router.replace("/profil/traiteur");
-      }, 1200);
+      setShowSuccessModal(true);
     } catch (err) {
       console.error("Erreur enregistrement plat:", err);
       setError(getErrorMessage(err, "Erreur lors de l'enregistrement du plat."));
@@ -436,13 +428,6 @@ export default function TraiteurDishFormScreen() {
               </View>
             )}
 
-            {/* Message de succès */}
-            {Boolean(success) && (
-              <View style={styles.successBox}>
-                <Ionicons name="checkmark-circle" size={18} color="#15803D" />
-                <Text style={styles.successText}>{success}</Text>
-              </View>
-            )}
 
             {/* Bouton de validation */}
             <TouchableOpacity
@@ -474,6 +459,32 @@ export default function TraiteurDishFormScreen() {
           </View>
         </AppKeyboardScrollView>
       </SafeAreaView>
+
+      {/* Pop-up de confirmation d'enregistrement du plat */}
+      <OrderEditModal
+        visible={showSuccessModal}
+        type="success"
+        service="plat"
+        title={isEditing ? "Plat mis à jour !" : "Plat ajouté !"}
+        subtitle={
+          isEditing
+            ? "Les modifications de votre plat ont bien été enregistrées."
+            : "Votre plat a été ajouté à votre carte. Les clients peuvent le voir sur votre page."
+        }
+        detailsTitle="VOTRE PLAT"
+        details={[
+          { icon: "fast-food-outline", label: "Plat", value: name.trim(), isHighlight: true },
+          { icon: "pricetag-outline", label: "Prix", value: `${price.trim().replace(".", ",")} €` },
+          {
+            icon: isAvailable ? "checkmark-circle-outline" : "pause-circle-outline",
+            label: "Disponibilité",
+            value: isAvailable ? "Disponible à la commande" : "Masqué pour le moment",
+          },
+        ]}
+        confirmLabel="Voir ma carte"
+        onConfirm={goToMenu}
+        onCancel={goToMenu}
+      />
     </View>
   );
 }
@@ -741,22 +752,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#B91C1C",
-  },
-  successBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#F0FDF4",
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
-    borderRadius: 12,
-    padding: 12,
-  },
-  successText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#15803D",
   },
 
   /* Submit Button */

@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { deleteSecureToken, getSecureToken } from "./storage";
 import { isNetworkError, prepareRequest } from "./network";
+import { emitUpdateRequired, getAppVersionHeaders } from "./appVersion";
 
 export { ApiError, isNetworkError } from "./network";
 
@@ -43,6 +44,8 @@ export async function apiFetch(
   const headers: Record<string, string> = {
     ...customHeaders,
   };
+  // Version de l'application : l'API refuse (426) une version plus ancienne que la version minimale
+  if (isApiUrl) Object.assign(headers, getAppVersionHeaders());
 
   // N'ajoute Content-Type: application/json que si ce n'est pas du FormData
   const isFormData = Boolean(
@@ -75,6 +78,11 @@ export async function apiFetch(
     );
   } catch (error) {
     return request.fail(error);
+  }
+
+  // Version de l'application trop ancienne : pop-up de mise à jour obligatoire
+  if (response.status === 426 && isApiUrl) {
+    emitUpdateRequired();
   }
 
   // Détection de token expiré ou invalide (401)
