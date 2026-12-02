@@ -107,6 +107,8 @@ export function prepareRequest(
     fail(error: unknown): never {
       clearTimeout(timer);
       if (callerSignal?.aborted && !timedOut) throw error;
+      // Développement uniquement : cause réelle de l'échec (masquée par le message affiché)
+      if (__DEV__) console.warn("[réseau] échec de la requête", url, String(error));
       rememberUnknownOutcome();
       emitNetworkStatus(false);
       if (timedOut) throw new ApiError("timeout", TIMEOUT_MESSAGE);

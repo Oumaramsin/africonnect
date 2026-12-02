@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { ImageManipulator, ImageRef, SaveFormat } from "expo-image-manipulator";
+import { File as FsFile } from "expo-file-system";
 import { apiFetch, getApiErrorMessage, getErrorMessage } from "./api";
 
 /*
@@ -157,10 +158,15 @@ async function appendImage(formData: FormData, field: string, image: PickedImage
 
   const mimeType = getImageMimeType(image) ?? "image/jpeg";
   const extension = EXTENSION_BY_MIME[mimeType] ?? "jpg";
+  // Depuis expo 58.1, le fetch global est celui d'Expo (expo/fetch) : il refuse la forme React Native
+  // { uri, name, type } (« Unsupported FormDataPart implementation ») et attend une partie qui expose
+  // bytes(). Le fichier est lu ici, pour qu'une photo illisible soit signalée comme telle et non
+  // comme une coupure réseau. name et type donnent le nom de fichier et le Content-Type de la partie.
+  const bytes = await new FsFile(image.uri).bytes();
   formData.append(field, {
-    uri: image.uri,
     name: `${baseName}.${extension}`,
     type: mimeType,
+    bytes: async () => bytes,
   } as any);
 }
 
@@ -213,6 +219,7 @@ async function shrinkForUpload(image: PickedImage): Promise<PickedImage> {
       compress: 0.85,
       format: isPng ? SaveFormat.PNG : SaveFormat.JPEG,
     });
+    if (__DEV__) console.log("[photo] réduite", saved.uri, `${saved.width}x${saved.height}`);
     return {
       uri: saved.uri,
       mimeType: isPng ? "image/png" : "image/jpeg",

@@ -764,9 +764,9 @@ export default function TraiteurDetailScreen() {
                   {/* Bouton d'ajout */}
                   <View style={styles.modalFooter}>
                     {isOwnProfile ? (
-                      <View style={[styles.modalAddBtn, styles.ownProfileBtnDisabled]}>
+                      <View style={[styles.modalAddBtn, styles.ownProfileBtnDisabled, styles.ownProfileModalBtn]}>
                         <Ionicons name="person-circle-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.modalAddBtnText}>Vous ne pouvez pas commander vos propres plats</Text>
+                        <Text style={[styles.modalAddBtnText, styles.ownProfileModalText]}>Vous ne pouvez pas commander vos propres plats</Text>
                       </View>
                     ) : isLoggedIn ? (
                       <TouchableOpacity
@@ -1418,6 +1418,14 @@ const styles = StyleSheet.create({
   },
   ownProfileBtnDisabled: {
     opacity: 0.5,
+  },
+  // Message long : marge intérieure pour que l'icône et le texte ne touchent pas les bords du bouton
+  ownProfileModalBtn: {
+    paddingHorizontal: 16,
+  },
+  ownProfileModalText: {
+    flexShrink: 1,
+    textAlign: "center",
   },
   cartCountPill: {
     backgroundColor: "rgba(255, 255, 255, 0.25)",
