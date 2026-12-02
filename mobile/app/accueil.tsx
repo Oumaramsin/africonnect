@@ -56,6 +56,8 @@ export default function AccueilScreen() {
       setIsLoggedIn(true);
 
       let networkDown = false;
+      // Notifications demandées en même temps que les commandes (facultatives : erreur ignorée)
+      const notifPromise = apiFetch("/notifications").catch(() => null);
       try {
         const response = await apiFetch("/commande");
         const data = await response.json();
@@ -82,8 +84,8 @@ export default function AccueilScreen() {
       // Compteur de notifications : un échec reste silencieux (inutile de réessayer sans réseau)
       if (!networkDown) {
         try {
-          const notifRes = await apiFetch("/notifications");
-          if (notifRes.ok) {
+          const notifRes = await notifPromise;
+          if (notifRes?.ok) {
             const notifData = await notifRes.json();
             setUnreadNotifications(
               notifData.notifications?.filter((n: any) => !n.is_read) || []

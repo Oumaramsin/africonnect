@@ -1,58 +1,35 @@
 import { db } from "../db";
 
-export const getUserNotifications = async (userId: string) => {
-  const notifications = await db.notification.findMany({
-    where: {
-      user_id: userId,
-    },
-    orderBy: {
-      created_at: "desc",
-    },
-    take: 50,
-  });
+/**
+ * Compteurs du badge : notifications non lues et commandes reçues en attente (traiteur et GP).
+ * Quatre comptages exécutés en parallèle (aucune ligne chargée en mémoire).
+ */
+export const getUnreadSummary = async (userId: string) => {
+  const [unreadNotifCount, pendingOrders, pendingCommandes, pendingGpRequests] = await Promise.all([
+    db.notification.count({ where: { user_id: userId, is_read: false } }),
+    db.order.count({ where: { status: "pending", traiteur: { user_id: userId } } }),
+    db.commandeTraiteur.count({ where: { statut: "en_attente", traiteur: { user_id: userId } } }),
+    db.gpRequest.count({ where: { status: "pending", listing: { gp_id: userId } } }),
+  ]);
 
-  const unreadNotifCount = await db.notification.count({
-    where: {
-      user_id: userId,
-      is_read: false,
-    },
-  });
-
-  // Compter les commandes reçues en attente de traitement (Traiteur & GP)
-  const profile = await db.profile.findUnique({
-    where: { id: userId },
-    include: {
-      traiteurs: {
-        include: {
-          orders: { where: { status: "pending" } },
-          commandes: { where: { statut: "en_attente" } },
-        },
-      },
-      gp_listings: {
-        include: {
-          requests: { where: { status: "pending" } },
-        },
-      },
-    },
-  });
-
-  const pendingTraiteurOrders =
-    profile?.traiteurs?.reduce(
-      (acc, t) => acc + t.orders.length + t.commandes.length,
-      0,
-    ) || 0;
-  const pendingGpRequests =
-    profile?.gp_listings?.reduce((acc, g) => acc + g.requests.length, 0) || 0;
-  const pendingReceivedCount = pendingTraiteurOrders + pendingGpRequests;
-
-  const totalBadgeCount = Math.max(unreadNotifCount, pendingReceivedCount);
-
+  const pendingReceivedCount = pendingOrders + pendingCommandes + pendingGpRequests;
   return {
-    notifications,
-    unread_count: totalBadgeCount,
+    unread_count: Math.max(unreadNotifCount, pendingReceivedCount),
     unread_notifs_only: unreadNotifCount,
     pending_received_count: pendingReceivedCount,
   };
+};
+
+export const getUserNotifications = async (userId: string) => {
+  const [notifications, summary] = await Promise.all([
+    db.notification.findMany({
+      where: { user_id: userId },
+      orderBy: { created_at: "desc" },
+      take: 50,
+    }),
+    getUnreadSummary(userId),
+  ]);
+  return { notifications, ...summary };
 };
 
 export const markNotificationAsRead = async (

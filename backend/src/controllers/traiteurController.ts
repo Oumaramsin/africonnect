@@ -452,8 +452,8 @@ export const addTraiteurDishController = async (
       return res.status(401).json({ success: false, error: "Non autorisé" });
     }
 
-    const traiteur = await getTraiteurByUserId(userId);
-    if (!traiteur) {
+    const traiteurId = await getTraiteurIdByUserId(userId);
+    if (!traiteurId) {
       return res.status(403).json({
         success: false,
         error: "Vous devez configurer votre espace traiteur d'abord.",
@@ -493,7 +493,7 @@ export const addTraiteurDishController = async (
       return res.status(400).json({ success: false, error: "La disponibilité du plat doit valoir true ou false." });
     }
 
-    const dish = await addTraiteurDish(traiteur.id, {
+    const dish = await addTraiteurDish(traiteurId, {
       name: name.trim(),
       description: description.trim(),
       price: parsedPrice,
@@ -529,8 +529,8 @@ export const updateTraiteurDishController = async (
       return res.status(400).json({ success: false, error: "Identifiant de plat invalide." });
     }
 
-    const traiteur = await getTraiteurByUserId(userId);
-    if (!traiteur) {
+    const traiteurId = await getTraiteurIdByUserId(userId);
+    if (!traiteurId) {
       return res.status(403).json({
         success: false,
         error: "Vous devez configurer votre espace traiteur d'abord.",
@@ -561,7 +561,7 @@ export const updateTraiteurDishController = async (
       return res.status(400).json({ success: false, error: "La disponibilité du plat doit valoir true ou false." });
     }
 
-    const dish = await updateTraiteurDish(dishId, traiteur.id, {
+    const dish = await updateTraiteurDish(dishId, traiteurId, {
       name: name?.trim(),
       description: description?.trim(),
       price: parsedPrice,
@@ -597,15 +597,15 @@ export const deleteTraiteurDishController = async (
       return res.status(400).json({ success: false, error: "Identifiant de plat invalide." });
     }
 
-    const traiteur = await getTraiteurByUserId(userId);
-    if (!traiteur) {
+    const traiteurId = await getTraiteurIdByUserId(userId);
+    if (!traiteurId) {
       return res.status(403).json({
         success: false,
         error: "Vous devez configurer votre espace traiteur d'abord.",
       });
     }
 
-    await deleteTraiteurDish(dishId, traiteur.id);
+    await deleteTraiteurDish(dishId, traiteurId);
 
     res.json({
       success: true,

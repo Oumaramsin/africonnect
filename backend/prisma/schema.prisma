@@ -4,7 +4,11 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Relations (include / select imbriqués) chargées en UNE requête SQL (jointures LATERAL) au lieu
+  // d'une requête par niveau : beaucoup moins d'allers-retours avec la base. Aucun changement de
+  // schéma en base (pas de db push nécessaire), seulement `prisma generate` (fait au build).
+  previewFeatures = ["relationJoins"]
 }
 
 model User {

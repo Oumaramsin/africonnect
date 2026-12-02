@@ -99,7 +99,7 @@ export default function EditTraiteurProfileScreen() {
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        // JPEG, PNG ou WebP de 5 Mo maximum
+        // JPEG, PNG ou WebP de 20 Mo maximum (réduite avant l'envoi)
         const check = validateImage(asset);
         if (!check.valid) {
           showErrorAlert(

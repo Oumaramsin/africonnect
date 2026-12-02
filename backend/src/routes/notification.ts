@@ -2,6 +2,7 @@ import { Router } from "express";
 import AuthMiddleware from "../middlewares/authMiddleware";
 import {
   getNotifications,
+  getNotificationCount,
   markAsRead,
   markAllAsRead,
   removeNotification,
@@ -13,6 +14,7 @@ const router = Router();
 router.use(AuthMiddleware.authenticate);
 
 router.get("/", getNotifications);
+router.get("/count", getNotificationCount);
 router.patch("/read-all", markAllAsRead);
 router.patch("/:id/read", markAsRead);
 router.delete("/clear-all", clearNotifications);

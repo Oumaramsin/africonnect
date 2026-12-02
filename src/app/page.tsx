@@ -106,6 +106,8 @@ export default async function HomePage() {
 
   if (token) {
     try {
+      // Commandes et notifications chargées en parallèle (un aller-retour vers l'API au lieu de deux)
+      const notifPromise = fetchApiAsUser("/notifications", token).catch(() => null);
       const response = await fetchApiAsUser("/commande", token, {
         headers: { "Content-type": "application/json" },
       });
@@ -130,8 +132,8 @@ export default async function HomePage() {
       }
 
       // Notifications
-      const notifRes = await fetchApiAsUser("/notifications", token);
-      if (notifRes.ok) {
+      const notifRes = await notifPromise;
+      if (notifRes?.ok) {
         const notifData = await notifRes.json();
         const notifications: UnreadNotification[] = Array.isArray(notifData.notifications)
           ? notifData.notifications

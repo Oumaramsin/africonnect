@@ -37,6 +37,7 @@ import {
 import { useObjectUrls } from "@/hooks/useObjectUrls";
 import Image from "next/image";
 import CountryFlag from "@/components/ui/CountryFlag";
+import { shrinkImageFile } from "@/lib/imageResize";
 
 type Dish = {
   id: string;
@@ -74,6 +75,11 @@ const CUISINES = [
 // Limites de l'API d'envoi de fichiers (POST /upload/*)
 const MAX_FILES_PER_UPLOAD = 5;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+// Poids accepté à la sélection : les photos sont réduites dans le navigateur avant l'envoi
+// (src/lib/imageResize.ts), puis doivent respecter MAX_UPLOAD_BYTES
+const MAX_SELECTED_BYTES = 20 * 1024 * 1024;
+const TOO_HEAVY_AFTER_SHRINK =
+  "Photo trop lourde, même réduite (5 Mo maximum) : choisissez une autre photo.";
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_DISH_IMAGES = 10;
 
@@ -204,7 +210,13 @@ export default function TraiteurEspacePage() {
   async function uploadProfileImage(): Promise<string | null> {
     if (!profileImageFile) return setupData.image_url;
     const formData = new FormData();
-    formData.append("file", profileImageFile);
+    // Photo réduite dans le navigateur avant l'envoi (src/lib/imageResize.ts)
+    const photo = await shrinkImageFile(profileImageFile);
+    if (photo.size > MAX_UPLOAD_BYTES) {
+      setError(TOO_HEAVY_AFTER_SHRINK);
+      return null;
+    }
+    formData.append("file", photo);
     formData.append("folder", "profiles");
 
     const uploadRes = await authFetch(
@@ -359,7 +371,13 @@ export default function TraiteurEspacePage() {
     while (remaining.length > 0) {
       const batch = remaining.slice(0, MAX_FILES_PER_UPLOAD);
       const formData = new FormData();
-      batch.forEach((file) => formData.append("files", file));
+      // Photos réduites dans le navigateur avant l'envoi (src/lib/imageResize.ts)
+      const shrunk = await Promise.all(batch.map(shrinkImageFile));
+      if (shrunk.some((file) => file.size > MAX_UPLOAD_BYTES)) {
+        setError(TOO_HEAVY_AFTER_SHRINK);
+        return null;
+      }
+      shrunk.forEach((file) => formData.append("files", file));
       formData.append("folder", "dishes");
 
       const uploadRes = await authFetch(
@@ -388,9 +406,9 @@ export default function TraiteurEspacePage() {
     return imageUrls;
   }
 
-  /** Photo acceptée par l'API d'envoi : JPEG, PNG ou WebP de 5 Mo au plus. */
+  /** Photo acceptée à la sélection : JPEG, PNG ou WebP de 20 Mo au plus (réduite avant l'envoi). */
   const isUploadableImage = (file: File) =>
-    ACCEPTED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_UPLOAD_BYTES;
+    ACCEPTED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_SELECTED_BYTES;
 
   const describeRejected = (files: File[]) =>
     `${files
@@ -408,7 +426,7 @@ export default function TraiteurEspacePage() {
     const messages: string[] = [];
     if (rejected.length > 0) {
       messages.push(
-        `Photo(s) ignorée(s) (${describeRejected(rejected)}) : formats JPEG, PNG ou WebP uniquement, 5 Mo maximum par photo.`,
+        `Photo(s) ignorée(s) (${describeRejected(rejected)}) : formats JPEG, PNG ou WebP uniquement, 20 Mo maximum par photo.`,
       );
     }
     if (kept.length < accepted.length) {
@@ -423,7 +441,7 @@ export default function TraiteurEspacePage() {
   const selectProfileImage = (file: File) => {
     if (!isUploadableImage(file)) {
       setError(
-        `Photo ignorée (${file.name}) : formats JPEG, PNG ou WebP uniquement, 5 Mo maximum.`,
+        `Photo ignorée (${file.name}) : formats JPEG, PNG ou WebP uniquement, 20 Mo maximum.`,
       );
       return;
     }
@@ -1096,7 +1114,7 @@ export default function TraiteurEspacePage() {
                         Cliquez ou glissez-déposez vos photos
                       </div>
                       <p className="text-xs text-slate-400">
-                        PNG, JPG, WEBP jusqu&apos;à 5 Mo par photo, {MAX_DISH_IMAGES}{" "}
+                        PNG, JPG, WEBP jusqu&apos;à 20 Mo par photo, {MAX_DISH_IMAGES}{" "}
                         photos maximum (sélection multiple possible)
                       </p>
                     </div>

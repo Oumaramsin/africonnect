@@ -2,6 +2,7 @@ import "dotenv/config";
 import path from "path";
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
+import compression from "compression";
 import { db } from "./db";
 import authRouter from "./routes/authroutes";
 import traiteurRouter from "./routes/traiteur";
@@ -12,7 +13,7 @@ import uploadRouter from "./routes/upload";
 import notificationRouter from "./routes/notification";
 import pushTokensRouter from "./routes/pushTokens";
 
-import { generalLimiter, authLimiter, uploadLimiter } from "./middlewares/rateLimiter";
+import { generalLimiter, authLimiter, authEmailLimiter, uploadLimiter } from "./middlewares/rateLimiter";
 import AuthMiddleware from "./middlewares/authMiddleware";
 import { idempotency } from "./middlewares/idempotency";
 import { hasDeclaredOrigins, isAllowedOrigin } from "./utils/origins";
@@ -73,10 +74,27 @@ app.use(
   }),
 );
 
+// Compression gzip des réponses JSON de plus de 1 Ko (listes de traiteurs, commandes) : moins de
+// données à transférer, surtout en réseau mobile. Les petites réponses partent telles quelles.
+// Jamais sur /api/auth : ces réponses contiennent le jeton de session, et compresser un secret avec
+// des données envoyées par le client expose aux attaques par mesure de taille (BREACH).
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => !req.path.startsWith("/api/auth") && compression.filter(req, res),
+  }),
+);
+
 app.use(express.json({ limit: "300kb" }));
 app.use(
   "/uploads",
-  express.static(path.join(__dirname, "../uploads"), { index: false, dotfiles: "deny" }),
+  // Noms de fichiers uniques (horodatage + aléa) : contenu immuable, mis en cache un an
+  express.static(path.join(__dirname, "../uploads"), {
+    index: false,
+    dotfiles: "deny",
+    maxAge: "365d",
+    immutable: true,
+  }),
 );
 
 // Envoi de fichiers : quota propre (60 envois par heure et par utilisateur) puis authentification,
@@ -95,12 +113,13 @@ app.use("/api", generalLimiter);
 // Protection anti-CSRF des requêtes du site web (sessions par cookie)
 app.use("/api", AuthMiddleware.webOriginGuard);
 
-// Application du Rate Limiting Strict sur les routes d'authentification et de vérification
+// Routes d'authentification : échecs limités par IP (connexion, codes), et envois d'e-mails /
+// créations de compte limités par IP (inscription, renvoi de code, mot de passe oublié)
 app.use("/api/auth/login", authLimiter);
-app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/register", authEmailLimiter);
 app.use("/api/auth/verify-email", authLimiter);
-app.use("/api/auth/resend-code", authLimiter);
-app.use("/api/auth/forgot-password", authLimiter);
+app.use("/api/auth/resend-code", authEmailLimiter);
+app.use("/api/auth/forgot-password", authEmailLimiter);
 app.use("/api/auth/reset-password", authLimiter);
 
 // Idempotence des écritures (en-tête Idempotency-Key) : après le parsing JSON, avant les routes

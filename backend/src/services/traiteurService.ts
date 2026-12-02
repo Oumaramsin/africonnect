@@ -124,6 +124,32 @@ const deleteImageIfUnused = async (
   }
 };
 
+/**
+ * Nettoyage du stockage après coup : la réponse n'attend pas les suppressions sur R2 (plusieurs
+ * allers-retours réseau par image). Chaque image n'est supprimée que si plus rien ne la référence
+ * au moment du nettoyage ; un échec est seulement journalisé (le fichier reste orphelin).
+ */
+const cleanupImagesInBackground = (
+  urls: string[],
+  exclude: { dishId?: string; traiteurId?: string },
+) => {
+  if (urls.length === 0) return;
+  void (async () => {
+    for (const url of urls) {
+      await deleteImageIfUnused(url, exclude).catch((err) =>
+        console.warn("Échec suppression image du stockage:", err),
+      );
+    }
+  })();
+};
+
+/** Lance en arrière-plan les tâches prévues après validation d'une transaction. */
+const runAfterCommit = (tasks: Array<() => Promise<void>>) => {
+  for (const task of tasks) {
+    void task().catch((err) => console.error("Erreur tâche après enregistrement:", err));
+  }
+};
+
 export const getActiveTraiteur = async () => {
   return await db.traiteur.findMany({
     where: {
@@ -175,7 +201,9 @@ export const getTraiteurById = async (id: string) => {
 export const createOrderTraiteur = async (
   commande: CreateCommandeTraiteurInput,
 ) => {
-  return await db.$transaction(async (tx) => {
+  // Tâches lancées seulement une fois la transaction validée (e-mails)
+  const afterCommit: Array<() => Promise<void>> = [];
+  const result = await db.$transaction(async (tx) => {
     const traiteur = await tx.traiteur.findUnique({
       where: { id: commande.traiteur_id },
       include: { profile: true },
@@ -193,10 +221,6 @@ export const createOrderTraiteur = async (
       throw new HttpError(400, "Vous ne pouvez pas demander un devis à votre propre profil traiteur.");
     }
 
-    const client = commande.client_id
-      ? await tx.profile.findUnique({ where: { id: commande.client_id } })
-      : null;
-
     const newCommande = await tx.commandeTraiteur.create({
       data: {
         client_id: commande.client_id,
@@ -209,63 +233,71 @@ export const createOrderTraiteur = async (
       },
     });
 
+    // Notification enregistrée dans la même transaction que la commande (un échec annule tout)
     if (traiteur.user_id) {
-      try {
-        await tx.notification.create({
+      await tx.notification.create({
+        data: {
+          user_id: traiteur.user_id,
+          type: "nouvelle_commande",
+          titre: "Nouvelle commande !",
+          message: `Commande pour ${commande.nb_personnes} personnes le ${new Date(
+            commande.date_evenement,
+          ).toLocaleDateString("fr-FR")} à ${commande.adresse}`,
           data: {
-            user_id: traiteur.user_id,
-            type: "nouvelle_commande",
-            titre: "Nouvelle commande !",
-            message: `Commande pour ${commande.nb_personnes} personnes le ${new Date(
-              commande.date_evenement,
-            ).toLocaleDateString("fr-FR")} à ${commande.adresse}`,
-            data: {
-              commande_id: newCommande.id,
-              date_evenement: commande.date_evenement,
-              nb_personnes: commande.nb_personnes,
-              type_evenement: commande.type_evenement,
-              notes: commande.notes,
-            },
+            commande_id: newCommande.id,
+            date_evenement: commande.date_evenement,
+            nb_personnes: commande.nb_personnes,
+            type_evenement: commande.type_evenement,
+            notes: commande.notes,
           },
-        });
-      } catch (notifErr) {
-        console.error("Erreur notification traiteur:", notifErr);
+        },
+      });
+    }
+
+    // E-mails de confirmation : envoyés après validation de la transaction, sans faire attendre
+    // la réponse (une commande annulée par une erreur n'envoie plus d'e-mail)
+    afterCommit.push(async () => {
+      const client = commande.client_id
+        ? await db.profile.findUnique({ where: { id: commande.client_id } })
+        : null;
+      if (traiteur.profile?.email) {
+        sendNewOrderToTraiteurMail({
+          traiteurEmail: traiteur.profile.email,
+          traiteurName: traiteur.name,
+          clientName: client?.full_name || "Client",
+          clientPhone: client?.phone || undefined,
+          clientEmail: client?.email || undefined,
+          dateEvenement: new Date(commande.date_evenement).toLocaleDateString("fr-FR"),
+          details: `Type d'événement: ${commande.type_evenement || "Non spécifié"}\nNombre de personnes: ${commande.nb_personnes}\nAdresse: ${commande.adresse}\nNotes: ${commande.notes || "Aucune"}`,
+          type: "DEVIS",
+        }).catch((err) => console.error("Erreur e-mail traiteur:", err));
       }
-    }
 
-    // E-mails automatiques (asynchrones non-bloquants)
-    if (traiteur.profile?.email) {
-      sendNewOrderToTraiteurMail({
-        traiteurEmail: traiteur.profile.email,
-        traiteurName: traiteur.name,
-        clientName: client?.full_name || "Client",
-        clientPhone: client?.phone || undefined,
-        clientEmail: client?.email || undefined,
-        dateEvenement: new Date(commande.date_evenement).toLocaleDateString("fr-FR"),
-        details: `Type d'événement: ${commande.type_evenement || "Non spécifié"}\nNombre de personnes: ${commande.nb_personnes}\nAdresse: ${commande.adresse}\nNotes: ${commande.notes || "Aucune"}`,
-        type: "DEVIS",
-      }).catch((err) => console.error("Erreur e-mail traiteur:", err));
-    }
-
-    if (client?.email) {
-      sendOrderNotificationToClientMail({
-        clientEmail: client.email,
-        clientName: client.full_name || "Client",
-        traiteurName: traiteur.name || "Traiteur",
-        traiteurWhatsapp: traiteur.whatsapp || undefined,
-        status: "CRÉE",
-        details: `Demande enregistrée pour le ${new Date(
-          commande.date_evenement,
-        ).toLocaleDateString("fr-FR")} (${commande.nb_personnes} personnes).`,
-      }).catch((err) => console.error("Erreur e-mail client:", err));
-    }
+      if (client?.email) {
+        sendOrderNotificationToClientMail({
+          clientEmail: client.email,
+          clientName: client.full_name || "Client",
+          traiteurName: traiteur.name || "Traiteur",
+          traiteurWhatsapp: traiteur.whatsapp || undefined,
+          status: "CRÉE",
+          details: `Demande enregistrée pour le ${new Date(
+            commande.date_evenement,
+          ).toLocaleDateString("fr-FR")} (${commande.nb_personnes} personnes).`,
+        }).catch((err) => console.error("Erreur e-mail client:", err));
+      }
+    });
 
     return newCommande;
   });
+
+  runAfterCommit(afterCommit);
+  return result;
 };
 
 export const createDishesOrder = async (commande: CreateDishesOrderInput) => {
-  return await db.$transaction(async (tx) => {
+  // Tâches lancées seulement une fois la transaction validée (e-mails)
+  const afterCommit: Array<() => Promise<void>> = [];
+  const result = await db.$transaction(async (tx) => {
     const traiteur = await tx.traiteur.findUnique({
       where: { id: commande.traiteur_id },
       include: { profile: true },
@@ -319,10 +351,6 @@ export const createDishesOrder = async (commande: CreateDishesOrderInput) => {
       0,
     );
 
-    const client = commande.client_id
-      ? await tx.profile.findUnique({ where: { id: commande.client_id } })
-      : null;
-
     const parsedDate = new Date(commande.delivery_date);
     if (isNaN(parsedDate.getTime())) {
       throw new Error("Date ou heure de livraison invalide.");
@@ -354,53 +382,59 @@ export const createDishesOrder = async (commande: CreateDishesOrderInput) => {
       },
     });
 
+    // Notification enregistrée dans la même transaction que la commande (un échec annule tout)
     if (traiteur.user_id) {
-      try {
-        await tx.notification.create({
+      await tx.notification.create({
+        data: {
+          user_id: traiteur.user_id,
+          type: "nouvelle_commande_plat",
+          titre: "Nouvelle commande de plats !",
+          message: `Commande de plats pour un montant total de ${total.toFixed(2)} €`,
           data: {
-            user_id: traiteur.user_id,
-            type: "nouvelle_commande_plat",
-            titre: "Nouvelle commande de plats !",
-            message: `Commande de plats pour un montant total de ${total.toFixed(2)} €`,
-            data: {
-              order_id: newOrder.id,
-              total_amount: total,
-            },
+            order_id: newOrder.id,
+            total_amount: total,
           },
-        });
-      } catch (notifErr) {
-        console.error("Erreur notification traiteur:", notifErr);
+        },
+      });
+    }
+
+    // E-mails de confirmation : envoyés après validation de la transaction, sans faire attendre
+    // la réponse (une commande annulée par une erreur n'envoie plus d'e-mail)
+    afterCommit.push(async () => {
+      const client = commande.client_id
+        ? await db.profile.findUnique({ where: { id: commande.client_id } })
+        : null;
+      if (traiteur.profile?.email) {
+        sendNewOrderToTraiteurMail({
+          traiteurEmail: traiteur.profile.email,
+          traiteurName: traiteur.name,
+          clientName: client?.full_name || "Client",
+          clientPhone: client?.phone || undefined,
+          clientEmail: client?.email || undefined,
+          totalAmount: total,
+          details: `Commande de plats (${commande.items.length} produit(s)). Adresse: ${commande.delivery_address || "À emporter"}`,
+          type: "PLAT",
+        }).catch((err) => console.error("Erreur e-mail traiteur:", err));
       }
-    }
 
-    // E-mails automatiques
-    if (traiteur.profile?.email) {
-      sendNewOrderToTraiteurMail({
-        traiteurEmail: traiteur.profile.email,
-        traiteurName: traiteur.name,
-        clientName: client?.full_name || "Client",
-        clientPhone: client?.phone || undefined,
-        clientEmail: client?.email || undefined,
-        totalAmount: total,
-        details: `Commande de plats (${commande.items.length} produit(s)). Adresse: ${commande.delivery_address || "À emporter"}`,
-        type: "PLAT",
-      }).catch((err) => console.error("Erreur e-mail traiteur:", err));
-    }
-
-    if (client?.email) {
-      sendOrderNotificationToClientMail({
-        clientEmail: client.email,
-        clientName: client.full_name || "Client",
-        traiteurName: traiteur.name || "Traiteur",
-        traiteurWhatsapp: traiteur.whatsapp || undefined,
-        status: "CRÉE",
-        details: `Commande de plats enregistrée pour un montant total de ${total.toFixed(2)} €`,
-        totalAmount: total,
-      }).catch((err) => console.error("Erreur e-mail client:", err));
-    }
+      if (client?.email) {
+        sendOrderNotificationToClientMail({
+          clientEmail: client.email,
+          clientName: client.full_name || "Client",
+          traiteurName: traiteur.name || "Traiteur",
+          traiteurWhatsapp: traiteur.whatsapp || undefined,
+          status: "CRÉE",
+          details: `Commande de plats enregistrée pour un montant total de ${total.toFixed(2)} €`,
+          totalAmount: total,
+        }).catch((err) => console.error("Erreur e-mail client:", err));
+      }
+    });
 
     return newOrder;
   });
+
+  runAfterCommit(afterCommit);
+  return result;
 };
 
 export const getTraiteurByUserId = async (userId: string) => {
@@ -453,13 +487,12 @@ export const createTraiteurProfile = async (
       },
     });
 
-    const p = await tx.profile.findUnique({ where: { id: userId } });
-    if (p && p.role !== "admin") {
-      await tx.profile.update({
-        where: { id: userId },
-        data: { role: "traiteur" },
-      });
-    }
+    // Rôle « traiteur » (un administrateur garde le sien), en une seule requête
+    await tx.profile.updateMany({
+      // Rôle vide (NULL) compris : une simple négation l'exclurait en SQL
+      where: { id: userId, OR: [{ role: null }, { role: { not: "admin" } }] },
+      data: { role: "traiteur" },
+    });
 
     return traiteur;
   });
@@ -469,7 +502,11 @@ export const updateTraiteurProfile = async (
   userId: string,
   data: CreateTraiteurProfileInput,
 ) => {
-  const traiteur = await getTraiteurByUserId(userId);
+  // Seuls l'identifiant et la photo actuelle servent ici (pas les plats)
+  const traiteur = await db.traiteur.findFirst({
+    where: { user_id: userId },
+    select: { id: true, image_url: true },
+  });
   if (!traiteur) {
     throw new Error("Profil traiteur introuvable");
   }
@@ -496,9 +533,7 @@ export const updateTraiteurProfile = async (
     traiteur.image_url &&
     data.image_url !== traiteur.image_url
   ) {
-    await deleteImageIfUnused(traiteur.image_url, { traiteurId: traiteur.id }).catch((err) =>
-      console.warn("Échec suppression ancienne image traiteur:", err),
-    );
+    cleanupImagesInBackground([traiteur.image_url], { traiteurId: traiteur.id });
   }
 
   return updated;
@@ -556,11 +591,7 @@ export const updateTraiteurDish = async (
   if (data.image_urls && dish.image_urls) {
     const keptUrls = data.image_urls;
     const removedUrls = dish.image_urls.filter((url) => !keptUrls.includes(url));
-    for (const oldUrl of removedUrls) {
-      await deleteImageIfUnused(oldUrl, { dishId }).catch((err) =>
-        console.warn("Échec suppression image plat:", err),
-      );
-    }
+    cleanupImagesInBackground(removedUrls, { dishId });
   }
 
   return updated;
@@ -581,13 +612,7 @@ export const deleteTraiteurDish = async (dishId: string, traiteurId: string) => 
   });
 
   // Suppression de toutes les images du plat du stockage
-  if (dish.image_urls && dish.image_urls.length > 0) {
-    for (const url of dish.image_urls) {
-      await deleteImageIfUnused(url, { dishId }).catch((err) =>
-        console.warn("Échec suppression image plat:", err),
-      );
-    }
-  }
+  cleanupImagesInBackground(dish.image_urls ?? [], { dishId });
 
   return archived;
 };

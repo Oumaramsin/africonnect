@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   StyleSheet,
   View,
@@ -14,6 +14,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getSecureToken, deleteSecureToken } from "../utils/storage";
 import { apiFetch } from "../utils/api";
 
+// Délai minimal entre deux relectures du compteur lors des changements d'écran (les événements
+// « commandes / notifications mises à jour » relisent toujours immédiatement)
+const COUNT_REFRESH_MS = 20_000;
+
 export default function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
@@ -23,6 +27,8 @@ export default function BottomNav() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const lastCountFetchRef = useRef(0);
+  const onCommandes = pathname.includes("/commandes");
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -41,9 +47,10 @@ export default function BottomNav() {
   }, []);
 
   useEffect(() => {
-    const fetchUserData = async () => {
+    const fetchUserData = async (force = false) => {
       const token = await getSecureToken("token");
       if (!token) {
+        lastCountFetchRef.current = 0;
         setIsLoggedIn(false);
         setIsAdmin(false);
         setUnreadCount(0);
@@ -69,10 +76,13 @@ export default function BottomNav() {
           }
         }
 
-        // Fetch des notifications non lues via apiFetch centralisé
-        const res = await apiFetch("/notifications");
+        // Compteur seul (sans la liste des notifications), relu au plus toutes les 20 s en navigation
+        if (!force && Date.now() - lastCountFetchRef.current < COUNT_REFRESH_MS) return;
+        lastCountFetchRef.current = Date.now();
+        const res = await apiFetch("/notifications/count");
 
         if (res.status === 401) {
+          lastCountFetchRef.current = 0;
           await deleteSecureToken("token");
           setIsLoggedIn(false);
           setIsAdmin(false);
@@ -82,11 +92,7 @@ export default function BottomNav() {
 
         if (res.ok) {
           const data = await res.json();
-          if (pathname.includes("/commandes") || pathname === "/commandes" || pathname === "commandes") {
-            setUnreadCount(0);
-          } else {
-            setUnreadCount(data.unread_count || 0);
-          }
+          setUnreadCount(data.unread_count || 0);
         }
       } catch (err) {
         // Fallback silencieux en cas d'erreur de décodage ou réseau
@@ -95,14 +101,9 @@ export default function BottomNav() {
 
     fetchUserData();
 
-    const sub1 = DeviceEventEmitter.addListener(
-      "dabari_orders_updated",
-      fetchUserData,
-    );
-    const sub2 = DeviceEventEmitter.addListener(
-      "dabari_notifications_updated",
-      fetchUserData,
-    );
+    const refresh = () => fetchUserData(true);
+    const sub1 = DeviceEventEmitter.addListener("dabari_orders_updated", refresh);
+    const sub2 = DeviceEventEmitter.addListener("dabari_notifications_updated", refresh);
     return () => {
       sub1.remove();
       sub2.remove();
@@ -204,7 +205,7 @@ export default function BottomNav() {
                 />
 
                 {/* Badge rouge notifications non lues sur Commandes */}
-                {isCommandes && !isActive && unreadCount > 0 && (
+                {isCommandes && !isActive && !onCommandes && unreadCount > 0 && (
                   <View style={styles.unreadBadge}>
                     <Text style={styles.unreadBadgeText}>
                       {unreadCount > 9 ? "9+" : unreadCount}

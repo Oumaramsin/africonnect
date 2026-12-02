@@ -38,7 +38,7 @@ function refreshUnreadCount(force = false): void {
   }
   if (!force && Date.now() - unreadFetchedAt < UNREAD_REFRESH_INTERVAL_MS) return;
 
-  unreadRequest = authFetch("/api/notifications", { cache: "no-store" })
+  unreadRequest = authFetch("/api/notifications/count", { cache: "no-store" })
     .then(async (res) => {
       if (res.status === 401) {
         setUnreadCount(0);

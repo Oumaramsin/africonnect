@@ -2,6 +2,7 @@ import { Response } from "express";
 import { AuthenticatedRequest, getAuthUserId, isValidUUID } from "../utils/types";
 import {
   getUserNotifications,
+  getUnreadSummary,
   markNotificationAsRead,
   markAllNotificationsAsRead,
   deleteNotification,
@@ -19,6 +20,20 @@ export const getNotifications = async (req: AuthenticatedRequest, res: Response)
     return res.json(data);
   } catch (error) {
     console.error("Erreur récupération notifications:", error);
+    return res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+/** Compteurs seuls (badges de navigation) : aucune liste renvoyée. */
+export const getNotificationCount = async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = getAuthUserId(req);
+    if (!userId) {
+      return res.status(401).json({ message: "Non autorisé" });
+    }
+    return res.json(await getUnreadSummary(userId));
+  } catch (error) {
+    console.error("Erreur compteur notifications:", error);
     return res.status(500).json({ message: "Erreur serveur" });
   }
 };

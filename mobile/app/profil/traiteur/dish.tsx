@@ -111,7 +111,7 @@ export default function TraiteurDishFormScreen() {
       });
 
       if (!result.canceled && result.assets) {
-        // JPEG, PNG ou WebP de 5 Mo maximum, 5 photos au total
+        // JPEG, PNG ou WebP de 20 Mo maximum (réduites avant l'envoi), 5 photos au total
         const { accepted, rejectionMessage } = filterPickedImages(
           result.assets,
           remainingSlots,
@@ -304,7 +304,7 @@ export default function TraiteurDishFormScreen() {
                   Ajouter des photos du plat
                 </Text>
                 <Text style={styles.dropZoneSubtext}>
-                  Photos nettes et appétissantes (PNG, JPG, WEBP, 5 Mo max)
+                  Photos nettes et appétissantes (PNG, JPG, WEBP, 20 Mo max)
                 </Text>
               </TouchableOpacity>
 

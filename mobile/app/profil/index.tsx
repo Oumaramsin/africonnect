@@ -94,6 +94,13 @@ export default function ProfilScreen() {
       const decodedPayload = JSON.parse(jsonPayload);
       setUserId(decodedPayload.userId || "");
 
+      // Profil, fiche traiteur et compteur de notifications demandés en même temps (un seul
+      // aller-retour d'attente au lieu de trois) ; les deux derniers restent facultatifs
+      const traiteurPromise = apiFetch("/traiteur/me").catch((e) => {
+        console.warn("Vérification statut traiteur échouée :", e);
+        return null;
+      });
+      const notifPromise = apiFetch("/notifications/count").catch(() => null);
       const response = await apiFetch(`/auth/user/${decodedPayload.userId}`);
       const data = await response.json();
       if (response.ok && data.foundUser) {
@@ -114,8 +121,8 @@ export default function ProfilScreen() {
 
       // Détecte si l'utilisateur possède déjà une fiche traiteur
       try {
-        const traiteurRes = await apiFetch("/traiteur/me");
-        if (traiteurRes.ok) {
+        const traiteurRes = await traiteurPromise;
+        if (traiteurRes?.ok) {
           const traiteurData = await traiteurRes.json();
           setIsTraiteur(
             Boolean(traiteurData.isTraiteur && traiteurData.traiteur),
@@ -127,8 +134,8 @@ export default function ProfilScreen() {
 
       // Fetch du compteur de notifications
       try {
-        const notifRes = await apiFetch("/notifications");
-        if (notifRes.ok) {
+        const notifRes = await notifPromise;
+        if (notifRes?.ok) {
           const notifData = await notifRes.json();
           setUnreadNotifCount(notifData.unread_count || 0);
         }

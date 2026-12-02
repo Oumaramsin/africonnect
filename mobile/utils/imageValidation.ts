@@ -1,9 +1,11 @@
 import { Platform } from "react-native";
+import { ImageManipulator, ImageRef, SaveFormat } from "expo-image-manipulator";
 import { apiFetch, getApiErrorMessage, getErrorMessage } from "./api";
 
 /*
  * Photos envoyées à l'API (plats, logo d'atelier) : validation à la sélection selon le contrat
- * d'upload (JPEG, PNG ou WebP, 5 Mo par fichier, 5 fichiers par envoi) et envoi vers /upload.
+ * d'upload (JPEG, PNG ou WebP, 5 fichiers par envoi) et envoi vers /upload. Sur téléphone, les
+ * photos (20 Mo au plus) sont réduites avant l'envoi ; l'API accepte 5 Mo par fichier.
  */
 
 export interface ImageValidationResult {
@@ -17,13 +19,18 @@ export interface PickedImage {
   mimeType?: string | null;
   fileName?: string | null;
   fileSize?: number | null;
+  /** Dimensions en pixels fournies par le sélecteur (servent à réduire la photo avant envoi). */
+  width?: number | null;
+  height?: number | null;
 }
 
 export type ImageUploadResult =
   | { ok: true; urls: string[] }
   | { ok: false; error: string };
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 Mo
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 Mo (limite de l'API)
+// Sur téléphone, poids accepté à la sélection : la photo est réduite avant l'envoi (shrinkForUpload)
+const MAX_PICKED_SIZE_BYTES = 20 * 1024 * 1024;
 /** Nombre maximal de photos par envoi (et par plat). */
 export const MAX_IMAGES_PER_UPLOAD = 5;
 
@@ -42,6 +49,7 @@ const EXTENSION_BY_MIME: Record<string, string> = {
 
 const FORMAT_ERROR = "Format d'image non supporté. Formats acceptés : JPG, PNG, WEBP.";
 const SIZE_ERROR = "L'image est trop volumineuse (maximum 5 Mo autorisés).";
+const PICKED_SIZE_ERROR = "L'image est trop volumineuse (maximum 20 Mo autorisés).";
 const UPLOAD_ERROR = "Échec de l'envoi des photos. Réessayez.";
 
 /** Type MIME en minuscules, « image/jpg » ramené à « image/jpeg ». */
@@ -86,8 +94,14 @@ export function validateImage(image: PickedImage): ImageValidationResult {
     return { valid: false, error: FORMAT_ERROR };
   }
 
-  if (image.fileSize && image.fileSize > MAX_FILE_SIZE_BYTES) {
+  // Sur téléphone, la photo est réduite avant l'envoi (shrinkForUpload) : 20 Mo acceptés à la
+  // sélection. La version web de l'appli envoie le fichier d'origine : limite de l'API (5 Mo).
+  // L'API vérifie de toute façon le fichier reçu.
+  if (Platform.OS === "web" && image.fileSize && image.fileSize > MAX_FILE_SIZE_BYTES) {
     return { valid: false, error: SIZE_ERROR };
+  }
+  if (image.fileSize && image.fileSize > MAX_PICKED_SIZE_BYTES) {
+    return { valid: false, error: PICKED_SIZE_ERROR };
   }
 
   return { valid: true };
@@ -150,6 +164,71 @@ async function appendImage(formData: FormData, field: string, image: PickedImage
   } as any);
 }
 
+/*
+ * L'API ne garde de toute façon qu'une image de 1200 px de côté au plus (backend storageService) :
+ * envoyer la photo d'origine (souvent 3 à 8 Mo) ne fait que rallonger l'envoi, surtout en 4G.
+ * Marge à 1600 px pour que le redimensionnement final reste fait par le serveur.
+ */
+const MAX_UPLOAD_DIMENSION = 1600;
+const ALREADY_LIGHT_BYTES = 800 * 1024;
+
+/**
+ * Réduit et recompresse une photo avant envoi (téléphone uniquement). Retire au passage les
+ * métadonnées (position GPS de la prise de vue...). En cas d'échec, la photo d'origine est
+ * envoyée telle quelle : l'API la contrôle et la convertit de toute façon.
+ */
+async function shrinkForUpload(image: PickedImage): Promise<PickedImage> {
+  if (Platform.OS === "web") return image;
+  // Photo déjà petite (dimensions et poids connus) : envoyée telle quelle
+  const knownSmall =
+    image.width != null &&
+    image.height != null &&
+    Math.max(image.width, image.height) <= MAX_UPLOAD_DIMENSION &&
+    image.fileSize != null &&
+    image.fileSize <= ALREADY_LIGHT_BYTES;
+  if (knownSmall) return image;
+
+  const refs: { release(): void }[] = [];
+  try {
+    // Dimensions réelles de l'image décodée (orientation EXIF appliquée) : celles du sélecteur
+    // peuvent être inversées pour une photo prise en portrait, ou absentes
+    const decodeContext = ImageManipulator.manipulate(image.uri);
+    refs.push(decodeContext);
+    let rendered: ImageRef = await decodeContext.renderAsync();
+    refs.push(rendered);
+    if (Math.max(rendered.width, rendered.height) > MAX_UPLOAD_DIMENSION) {
+      const resizeContext = ImageManipulator.manipulate(rendered);
+      refs.push(resizeContext);
+      resizeContext.resize(
+        rendered.width >= rendered.height
+          ? { width: MAX_UPLOAD_DIMENSION }
+          : { height: MAX_UPLOAD_DIMENSION },
+      );
+      rendered = await resizeContext.renderAsync();
+      refs.push(rendered);
+    }
+    // PNG conservé en PNG (transparence d'un logo), le reste en JPEG
+    const isPng = getImageMimeType(image) === "image/png";
+    const saved = await rendered.saveAsync({
+      compress: 0.85,
+      format: isPng ? SaveFormat.PNG : SaveFormat.JPEG,
+    });
+    return {
+      uri: saved.uri,
+      mimeType: isPng ? "image/png" : "image/jpeg",
+      fileName: image.fileName,
+      width: saved.width,
+      height: saved.height,
+    };
+  } catch (err) {
+    console.warn("Réduction de la photo impossible, envoi de l'original :", err);
+    return image;
+  } finally {
+    // Libère tout de suite la mémoire native des images décodées
+    for (const ref of refs) ref.release();
+  }
+}
+
 async function sendImages(
   endpoint: "/upload/single" | "/upload/multiple",
   field: string,
@@ -158,7 +237,9 @@ async function sendImages(
 ): Promise<ImageUploadResult> {
   const formData = new FormData();
   try {
-    for (const image of images) {
+    // Réductions en parallèle, ajout au formulaire dans l'ordre choisi
+    const prepared = await Promise.all(images.map(shrinkForUpload));
+    for (const image of prepared) {
       await appendImage(formData, field, image);
     }
   } catch (err) {

@@ -19,6 +19,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Traiteur, TraiteurRequest } from "../../utils/types/traiteur";
 import { apiFetch, getApiErrorMessage, getErrorMessage, isNetworkError } from "../../utils/api";
 import { getSecureToken } from "../../utils/storage";
+import { readTokenRole } from "../../utils/tokenRole";
 import AppKeyboardScrollView from "../../components/AppKeyboardScrollView";
 import { PROPOSALS_UPDATED_EVENT } from "../../utils/appEvents";
 import { formatEuros, getNegociation, hasPendingCounterOffer } from "../../utils/negociation";
@@ -186,7 +187,14 @@ export default function TraiteurScreen() {
           setIsTraiteurUser(false);
           return;
         }
-        const meRes = await apiFetch("/traiteur/me");
+        // Compte traiteur d'après le jeton : annonces et propositions chargées en même temps que la
+        // vérification du profil (un aller-retour au lieu de deux). Elles ne sont affichées que si
+        // /traiteur/me confirme le profil (l'API refuse de toute façon les annonces aux autres).
+        const anticipate = readTokenRole(token) === "traiteur";
+        const [meRes] = await Promise.all([
+          apiFetch("/traiteur/me"),
+          anticipate ? Promise.all([fetchRequests(silent), fetchSentProposals()]) : null,
+        ]);
         // Réponse inattendue : l'état courant est conservé jusqu'au prochain essai
         if (!meRes.ok) return;
         const meData = await meRes.json();
@@ -197,7 +205,7 @@ export default function TraiteurScreen() {
           return;
         }
         setIsTraiteurUser(true);
-        await Promise.all([fetchRequests(silent), fetchSentProposals()]);
+        if (!anticipate) await Promise.all([fetchRequests(silent), fetchSentProposals()]);
       } catch (err) {
         // Vérification impossible (connexion) : les annonces restent masquées jusqu'au prochain essai
         console.warn("Vérification du profil traiteur impossible:", err);

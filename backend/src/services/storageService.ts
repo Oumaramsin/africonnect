@@ -147,6 +147,8 @@ export const uploadToR2 = async (
         Key: key,
         Body: finalBuffer,
         ContentType: "image/webp",
+        // Nom de fichier unique : l'image ne change jamais, navigateurs et CDN la gardent un an
+        CacheControl: "public, max-age=31536000, immutable",
       });
 
       await r2Client.send(command);
