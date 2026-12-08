@@ -165,12 +165,15 @@ export default function TraiteurListClient({ initialTraiteurs }: Props) {
     }
   }, []);
 
-  // Chargement côté navigateur uniquement si le rendu serveur n'a pas fourni la liste
+  // Liste du rendu serveur (cache de la page) affichée tout de suite, puis relue en arrière-plan pour
+  // montrer sans délai un traiteur ou un plat ajouté depuis ; sans liste serveur, chargement normal
   useEffect(() => {
-    if (initialTraiteurs) return;
     let ignore = false;
     fetchActiveTraiteurs().then((result) => {
-      if (!ignore) applyTraiteurs(result);
+      if (ignore) return;
+      // Échec d'une relecture en arrière-plan : la liste déjà affichée est conservée
+      if (initialTraiteurs && !result.ok) return;
+      applyTraiteurs(result);
     });
     return () => {
       ignore = true;

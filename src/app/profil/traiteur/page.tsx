@@ -1898,8 +1898,8 @@ export default function TraiteurEspacePage() {
                   Aucun plat dans votre menu
                 </h3>
                 <p className="text-xs text-slate-500 mb-6 leading-relaxed">
-                  Commencez dès maintenant en publiant votre premier plat
-                  traditionnel avec photos et tarifs.
+                  Votre atelier apparaîtra dans la liste des traiteurs dès que vous
+                  aurez publié un premier plat disponible, avec photos et tarif.
                 </p>
                 <button
                   type="button"

@@ -473,8 +473,8 @@ export default function TraiteurEspaceScreen() {
                     Votre carte est encore vide
                   </Text>
                   <Text style={styles.emptyStateSub}>
-                    Ajoutez vos spécialités culinaires pour permettre aux clients
-                    de commander vos menus sur Dabari.
+                    Votre atelier apparaîtra dans la liste des traiteurs dès que vous
+                    aurez ajouté un premier plat disponible à votre carte.
                   </Text>
                   <TouchableOpacity
                     style={styles.emptyStateBtn}

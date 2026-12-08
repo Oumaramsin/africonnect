@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { refreshPublicTraiteurPages } from "./webRevalidation";
 import {
   CreateCommandeTraiteurInput,
   CreateDishesOrderInput,
@@ -462,7 +463,7 @@ export const createTraiteurProfile = async (
   userId: string,
   data: CreateTraiteurProfileInput,
 ) => {
-  return await db.$transaction(async (tx) => {
+  const created = await db.$transaction(async (tx) => {
     const existing = await tx.traiteur.findFirst({
       where: { user_id: userId },
     });
@@ -496,6 +497,9 @@ export const createTraiteurProfile = async (
 
     return traiteur;
   });
+  // Site web : nouveau traiteur visible sans attendre l'expiration du cache
+  refreshPublicTraiteurPages();
+  return created;
 };
 
 export const updateTraiteurProfile = async (
@@ -536,6 +540,7 @@ export const updateTraiteurProfile = async (
     cleanupImagesInBackground([traiteur.image_url], { traiteurId: traiteur.id });
   }
 
+  refreshPublicTraiteurPages();
   return updated;
 };
 
@@ -545,7 +550,7 @@ export const addTraiteurDish = async (
 ) => {
   assertAllowedImageUrls(data.image_urls || []);
 
-  return await db.dish.create({
+  const dish = await db.dish.create({
     data: {
       traiteur_id: traiteurId,
       name: data.name,
@@ -556,6 +561,9 @@ export const addTraiteurDish = async (
       is_available: data.is_available ?? true,
     },
   });
+  // Premier plat disponible : le traiteur apparaît dans la liste du site
+  refreshPublicTraiteurPages();
+  return dish;
 };
 
 export const updateTraiteurDish = async (
@@ -594,6 +602,7 @@ export const updateTraiteurDish = async (
     cleanupImagesInBackground(removedUrls, { dishId });
   }
 
+  refreshPublicTraiteurPages();
   return updated;
 };
 
@@ -614,6 +623,7 @@ export const deleteTraiteurDish = async (dishId: string, traiteurId: string) => 
   // Suppression de toutes les images du plat du stockage
   cleanupImagesInBackground(dish.image_urls ?? [], { dishId });
 
+  refreshPublicTraiteurPages();
   return archived;
 };
 

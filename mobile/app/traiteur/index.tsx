@@ -225,7 +225,8 @@ export default function TraiteurScreen() {
     loadAll();
   }, [loadAll]);
 
-  // Retour sur l'écran (après une réponse, un devis envoyé ailleurs) : annonces relues sans écran d'attente
+  // Retour sur l'écran (après une réponse, un devis envoyé, un atelier ou un plat créé) : traiteurs
+  // et annonces relus sans écran d'attente, pour qu'un nouveau traiteur apparaisse aussitôt
   const firstFocusRef = useRef(true);
   useFocusEffect(
     useCallback(() => {
@@ -233,8 +234,9 @@ export default function TraiteurScreen() {
         firstFocusRef.current = false;
         return;
       }
+      void fetchTraiteurs(true);
       void loadTraiteurAccess(true);
-    }, [loadTraiteurAccess]),
+    }, [fetchTraiteurs, loadTraiteurAccess]),
   );
 
   // Devis envoyé depuis l'écran de proposition : annonces et propositions envoyées mises à jour
