@@ -5,15 +5,12 @@ import type { Dish, Traiteur } from "./types/traiteur";
 import type { GpListing } from "./types/gp";
 
 /*
- * Lecture des données publiques de l'API depuis les composants serveur (pages ISR, sitemap).
- * Aucune donnée de session : ces réponses sont mises en cache et partagées entre visiteurs.
+ * Lecture des données publiques de l'API depuis les composants serveur (pages traiteurs et GP,
+ * sitemap). Aucune donnée de session. Les pages lisent l'API à chaque visite (aucun cache, pour
+ * qu'un nouveau traiteur, plat ou annonce apparaisse aussitôt) ; seul le sitemap est mis en cache.
  * Une API injoignable ne doit jamais faire échouer une page : l'appelant reçoit "unavailable"
  * et laisse le composant client recharger les données dans le navigateur.
  */
-
-/** Durées de revalidation (secondes), alignées sur les `export const revalidate` des pages. */
-export const TRAITEUR_REVALIDATE = 300;
-export const GP_REVALIDATE = 60;
 
 const API_TIMEOUT_MS = 8000;
 
@@ -45,13 +42,14 @@ type ApiBody = { data?: Record<string, unknown> } | null;
 
 async function fetchPublic<T>(
   path: string,
-  revalidate: number,
+  /** Durée de cache en secondes (sitemap) ; absente : lecture à chaque appel, sans cache. */
+  revalidate: number | undefined,
   pick: (body: ApiBody) => T | null | undefined,
 ): Promise<PublicResult<T>> {
   try {
     const res = await fetch(`${API_BASE_URL}${path}`, {
       headers: { Accept: "application/json" },
-      next: { revalidate },
+      ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     const body = (await res.json().catch(() => null)) as ApiBody;
@@ -71,19 +69,19 @@ const asArray = <T>(value: unknown): T[] | null => (Array.isArray(value) ? (valu
 const asObject = <T>(value: unknown): T | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as T) : null;
 
-// `cache` (React) partage le résultat entre generateMetadata et la page d'un même rendu : le
-// signal d'expiration passé à fetch désactive la mémoïsation automatique de Next.js.
+// `cache` (React) partage le résultat entre generateMetadata et la page d'un même rendu (un seul
+// appel à l'API par visite) : le signal d'expiration passé à fetch désactive la mémoïsation de Next.js.
 
 /** Traiteurs actifs proposant au moins un plat disponible. */
 export const getActiveTraiteurs = cache(
-  (revalidate: number = TRAITEUR_REVALIDATE): Promise<PublicResult<PublicTraiteur[]>> =>
+  (revalidate?: number): Promise<PublicResult<PublicTraiteur[]>> =>
     fetchPublic("/traiteur", revalidate, (body) => asArray<PublicTraiteur>(body?.data?.activeTraiteur)),
 );
 
 /** Fiche d'un traiteur ; un traiteur désactivé est traité comme absent. */
 export const getTraiteur = cache(async (id: string): Promise<PublicResult<PublicTraiteur>> => {
   if (!UUID_PATTERN.test(id)) return NOT_FOUND;
-  const result = await fetchPublic(`/traiteur/${encodeURIComponent(id)}`, TRAITEUR_REVALIDATE, (body) =>
+  const result = await fetchPublic(`/traiteur/${encodeURIComponent(id)}`, undefined, (body) =>
     asObject<PublicTraiteur>(body?.data?.traiteur),
   );
   if (result.status === "ok" && result.data.is_active === false) return NOT_FOUND;
@@ -92,14 +90,14 @@ export const getTraiteur = cache(async (id: string): Promise<PublicResult<Public
 
 /** Annonces GP actives (passées comprises : filtrer avec isUpcomingDeparture). */
 export const getGpListings = cache(
-  (revalidate: number = GP_REVALIDATE): Promise<PublicResult<GpListing[]>> =>
+  (revalidate?: number): Promise<PublicResult<GpListing[]>> =>
     fetchPublic("/gp", revalidate, (body) => asArray<GpListing>(body?.data?.gp)),
 );
 
 /** Annonce GP active ; une annonce désactivée est traitée comme absente. */
 export const getGpListing = cache(async (id: string): Promise<PublicResult<GpListing>> => {
   if (!UUID_PATTERN.test(id)) return NOT_FOUND;
-  const result = await fetchPublic(`/gp/${encodeURIComponent(id)}`, GP_REVALIDATE, (body) =>
+  const result = await fetchPublic(`/gp/${encodeURIComponent(id)}`, undefined, (body) =>
     asObject<GpListing>(body?.data?.gp),
   );
   if (result.status === "ok" && result.data.is_active === false) return NOT_FOUND;

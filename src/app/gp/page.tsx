@@ -4,8 +4,8 @@ import { breadcrumbJsonLd, jsonLdGraph, serializeJsonLd } from "@/lib/jsonLd";
 import { pageMetadata } from "@/lib/site";
 import GpListClient from "./GpListClient";
 
-// ISR : annonces régénérées au plus toutes les minutes (GP_REVALIDATE de src/lib/publicApi.ts)
-export const revalidate = 60;
+// Sans cache : les annonces sont lues dans l'API à chaque visite, une nouvelle annonce apparaît aussitôt
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "GP : transport de colis international sécurisé",

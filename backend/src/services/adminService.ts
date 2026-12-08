@@ -1,5 +1,4 @@
 import { db } from "../db";
-import { refreshPublicTraiteurPages } from "./webRevalidation";
 
 export const updateStateTraiteur = async (id: string, is_active: boolean) => {
   const updated = await db.traiteur.update({
@@ -27,12 +26,10 @@ export const updateStateTraiteur = async (id: string, is_active: boolean) => {
     }
   }
 
-  // Traiteur suspendu ou réactivé : liste et fiche du site mises à jour
-  refreshPublicTraiteurPages();
   return updated;
 };
 export const deleteTraiteur = async (id: string) => {
-  const deleted = await db.$transaction(async (tx) => {
+  return await db.$transaction(async (tx) => {
     const traiteur = await tx.traiteur.findUnique({
       where: { id: id },
     });
@@ -57,8 +54,6 @@ export const deleteTraiteur = async (id: string) => {
       where: { id: id },
     });
   });
-  refreshPublicTraiteurPages();
-  return deleted;
 };
 
 export const createTraiteurFromUser = async (

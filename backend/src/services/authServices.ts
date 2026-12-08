@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { refreshPublicTraiteurPages } from "./webRevalidation";
 import bcrypt from "bcryptjs";
 import { db as prisma } from "../db";
 import { sendEmail, sendEmailVerificationCodeMail, escapeHtml } from "./emailService";
@@ -349,7 +348,7 @@ class AuthService {
       return null;
     }
 
-    const deleted = await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
       // La suppression du profil passe les relations à NULL : sans désactivation préalable, le
       // traiteur et les annonces GP resteraient publiés (et commandables) sans propriétaire.
       // Fiche retirée du site (404) ; le numéro WhatsApp, donnée personnelle, est effacé. Le nom et la
@@ -370,9 +369,6 @@ class AuthService {
         select: { id: true },
       });
     });
-    // Traiteur retiré du site : liste et fiches régénérées
-    refreshPublicTraiteurPages();
-    return deleted;
   };
 
   /** Vrai si un e-mail de code a été envoyé à cette adresse il y a moins d'une minute. */

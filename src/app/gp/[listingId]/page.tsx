@@ -8,13 +8,8 @@ import GpDetailClient from "./GpDetailClient";
 
 type Props = { params: Promise<{ listingId: string }> };
 
-// ISR : aucune annonce générée au build, chacune l'est à sa première visite puis au plus toutes
-// les minutes (GP_REVALIDATE de src/lib/publicApi.ts)
-export const revalidate = 60;
-
-export async function generateStaticParams() {
-  return [];
-}
+// Sans cache : l'annonce (kilos restants, désactivation) est lue dans l'API à chaque visite
+export const dynamic = "force-dynamic";
 
 /** Date de vol (colonne DATE, minuit UTC) en toutes lettres, sans décalage de fuseau. */
 const formatFlightDate = (value: string) =>

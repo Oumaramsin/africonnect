@@ -4,8 +4,8 @@ import { breadcrumbJsonLd, jsonLdGraph, serializeJsonLd } from "@/lib/jsonLd";
 import { pageMetadata } from "@/lib/site";
 import TraiteurListClient from "./TraiteurListClient";
 
-// ISR : liste régénérée au plus toutes les 5 minutes (TRAITEUR_REVALIDATE de src/lib/publicApi.ts)
-export const revalidate = 300;
+// Sans cache : la liste est lue dans l'API à chaque visite, un nouveau traiteur ou plat apparaît aussitôt
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Traiteurs africains & menus traditionnels",

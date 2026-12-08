@@ -7,13 +7,8 @@ import TraiteurDetailClient from "./TraiteurDetailClient";
 
 type Props = { params: Promise<{ traiteurId: string }> };
 
-// ISR : aucune fiche générée au build, chacune l'est à sa première visite puis au plus toutes les
-// 5 minutes (TRAITEUR_REVALIDATE de src/lib/publicApi.ts)
-export const revalidate = 300;
-
-export async function generateStaticParams() {
-  return [];
-}
+// Sans cache : la fiche (plats, disponibilités, suspension) est lue dans l'API à chaque visite
+export const dynamic = "force-dynamic";
 
 const cleanList = (values: string[] | null | undefined): string[] =>
   (values ?? []).map((value) => value?.trim()).filter((value): value is string => Boolean(value));
