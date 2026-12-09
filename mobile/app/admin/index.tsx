@@ -4,7 +4,6 @@ import {
   Text,
   View,
   TouchableOpacity,
-  ScrollView,
   StatusBar,
   TextInput,
   Modal,
@@ -17,6 +16,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { getSecureToken } from "../../utils/storage";
 import { apiFetch } from "../../utils/api";
+import AppKeyboardScrollView from "../../components/AppKeyboardScrollView";
+import { NewGpForm, NewTraiteurForm } from "../../components/admin/AdminCreateForms";
 
 type Profile = {
   id: string;
@@ -65,7 +66,6 @@ type GpListing = {
 };
 
 type Tab = "traiteurs" | "gp" | "utilisateurs";
-import { CUISINES, ZONES } from "../../utils/constants";
 
 // Mot de passe temporaire aléatoire, toujours ≥ 8 caractères (générateur cryptographique si disponible)
 const generateTempPassword = () => {
@@ -105,29 +105,6 @@ export default function AdminScreen() {
     email: "",
   });
 
-  const [traiteurForm, setTraiteurForm] = useState({
-    user_id: "",
-    name: "",
-    bio: "",
-    cuisine_type: [] as string[],
-    delivery_zones: [] as string[],
-    whatsapp: "",
-    is_active: true,
-  });
-
-  const [gpForm, setGpForm] = useState({
-    gp_id: "",
-    departure_city: "",
-    departure_country: "France",
-    arrival_city: "",
-    arrival_country: "Sénégal",
-    departure_date: "",
-    available_kg: "",
-    price_per_kg: "",
-    description: "",
-    is_active: true,
-  });
-
   const [deleteModal, setDeleteModal] = useState<{
     isOpen: boolean;
     type: "traiteur" | "gp" | null;
@@ -138,16 +115,6 @@ export default function AdminScreen() {
     type: null,
     id: null,
     name: "",
-  });
-
-  const [userPickerConfig, setUserPickerConfig] = useState<{
-    visible: boolean;
-    title: string;
-    onSelect: (user: Profile) => void;
-  }>({
-    visible: false,
-    title: "",
-    onSelect: () => {},
   });
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -366,52 +333,6 @@ export default function AdminScreen() {
     }
   };
 
-  const handleCreateTraiteur = async () => {
-    if (!traiteurForm.user_id || !traiteurForm.name || !traiteurForm.bio) {
-      setError("Utilisateur, nom et bio requis.");
-      return;
-    }
-    setActionLoading(true);
-    setError(null);
-
-    try {
-      const response = await apiFetch("/admin", {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: traiteurForm.user_id,
-          name: traiteurForm.name.trim(),
-          bio: traiteurForm.bio.trim(),
-          cuisine_type: traiteurForm.cuisine_type,
-          delivery_zones: traiteurForm.delivery_zones,
-          whatsapp: traiteurForm.whatsapp.trim() || null,
-          is_active: traiteurForm.is_active,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setError(data.message || "Erreur lors de la création du traiteur.");
-        setActionLoading(false);
-        return;
-      }
-      setTraiteurs((prev) => [data.data.traiteur, ...prev]);
-      setTraiteurForm({
-        user_id: "",
-        name: "",
-        bio: "",
-        cuisine_type: [],
-        delivery_zones: [],
-        whatsapp: "",
-        is_active: true,
-      });
-      showSuccessMsg("Traiteur créé et publié !");
-      setView("liste");
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   const handleToggleTraiteur = async (id: string, current: boolean) => {
     setTraiteurs((prev) =>
       prev.map((t) => (t.id === id ? { ...t, is_active: !current } : t)),
@@ -441,65 +362,6 @@ export default function AdminScreen() {
         prev.map((t) => (t.id === id ? { ...t, is_active: current } : t)),
       );
       setError(err.message);
-    }
-  };
-
-  const handleCreateGp = async () => {
-    if (
-      !gpForm.gp_id ||
-      !gpForm.departure_city ||
-      !gpForm.arrival_city ||
-      !gpForm.departure_date
-    ) {
-      setError("Utilisateur, villes et date requis.");
-      return;
-    }
-    setActionLoading(true);
-    setError(null);
-
-    try {
-      const response = await apiFetch("/admin/gp", {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: gpForm.gp_id,
-          departure_city: gpForm.departure_city.trim(),
-          departure_country: gpForm.departure_country.trim(),
-          arrival_city: gpForm.arrival_city.trim(),
-          arrival_country: gpForm.arrival_country.trim(),
-          departure_date: gpForm.departure_date,
-          available_kg: parseFloat(gpForm.available_kg) || 0,
-          price_per_kg: parseFloat(gpForm.price_per_kg) || 0,
-          description: gpForm.description.trim() || null,
-          is_active: gpForm.is_active,
-        }),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error || data.message || "Erreur création annonce GP.",
-        );
-      }
-
-      setGpListings((prev) => [data.data.gp, ...prev]);
-      setGpForm({
-        gp_id: "",
-        departure_city: "",
-        departure_country: "France",
-        arrival_city: "",
-        arrival_country: "Sénégal",
-        departure_date: "",
-        available_kg: "",
-        price_per_kg: "",
-        description: "",
-        is_active: true,
-      });
-      showSuccessMsg("Annonce GP créée et publiée !");
-      setView("liste");
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setActionLoading(false);
     }
   };
 
@@ -574,24 +436,6 @@ export default function AdminScreen() {
     }
   };
 
-  const toggleCuisine = (c: string) => {
-    setTraiteurForm((prev) => ({
-      ...prev,
-      cuisine_type: prev.cuisine_type.includes(c)
-        ? prev.cuisine_type.filter((item) => item !== c)
-        : [...prev.cuisine_type, c],
-    }));
-  };
-
-  const toggleZone = (z: string) => {
-    setTraiteurForm((prev) => ({
-      ...prev,
-      delivery_zones: prev.delivery_zones.includes(z)
-        ? prev.delivery_zones.filter((item) => item !== z)
-        : [...prev.delivery_zones, z],
-    }));
-  };
-
   const formatDate = (dateStr: string) => {
     if (!dateStr) return "";
     return new Date(dateStr).toLocaleDateString("fr-FR", {
@@ -600,11 +444,6 @@ export default function AdminScreen() {
       year: "numeric",
     });
   };
-
-  const selectedTraiteurUser = profiles.find(
-    (p) => p.id === traiteurForm.user_id,
-  );
-  const selectedGpUser = profiles.find((p) => p.id === gpForm.gp_id);
 
   if (loading && !isAuthorized) {
     return (
@@ -798,10 +637,10 @@ export default function AdminScreen() {
         </View>
 
         {/* ── CORPS SCROLLABLE (#F8FAFC) ── */}
-        <ScrollView
+        {/* Défilement compatible clavier : les champs des formulaires restent visibles */}
+        <AppKeyboardScrollView
           style={styles.mainScrollView}
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
         >
           {Boolean(success) && (
             <View style={styles.successBox}>
@@ -896,7 +735,10 @@ export default function AdminScreen() {
 
                     <TouchableOpacity
                       style={styles.addPrimaryBtn}
-                      onPress={() => setView("nouveau")}
+                      onPress={() => {
+                        setError(null);
+                        setView("nouveau");
+                      }}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="add" size={16} color="#FFFFFF" />
@@ -1043,165 +885,20 @@ export default function AdminScreen() {
                   )}
                 </>
               ) : (
-                <>
-                  <TouchableOpacity
-                    style={styles.backLink}
-                    onPress={() => setView("liste")}
-                  >
-                    <Ionicons name="arrow-back" size={16} color="#64748B" />
-                    <Text style={styles.backLinkText}>Retour à la liste</Text>
-                  </TouchableOpacity>
-
-                  <Text style={styles.sectionTitle}>Nouveau Traiteur</Text>
-
-                  <View style={styles.infoBannerBlue}>
-                    <Ionicons name="bulb-outline" size={18} color="#1D4ED8" />
-                    <Text style={styles.infoBannerBlueText}>
-                      Si l'utilisateur n'existe pas encore, créez-le d'abord dans
-                      l'onglet <Text style={{ fontWeight: "800" }}>Comptes</Text>.
-                    </Text>
-                  </View>
-
-                  <View style={styles.cardForm}>
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>
-                        Utilisateur propriétaire *
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.selectBtn}
-                        onPress={() =>
-                          setUserPickerConfig({
-                            visible: true,
-                            title: "Sélectionner un propriétaire",
-                            onSelect: (u) =>
-                              setTraiteurForm((p) => ({ ...p, user_id: u.id })),
-                          })
-                        }
-                      >
-                        <Text style={styles.selectBtnText}>
-                          {selectedTraiteurUser
-                            ? `${selectedTraiteurUser.full_name} (${selectedTraiteurUser.phone || selectedTraiteurUser.email})`
-                            : "Choisir un utilisateur"}
-                        </Text>
-                        <Ionicons name="chevron-down" size={16} color="#64748B" />
-                      </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Nom de l'atelier *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Ex: Délices de Dakar"
-                        placeholderTextColor="#94A3B8"
-                        value={traiteurForm.name}
-                        onChangeText={(val) =>
-                          setTraiteurForm((p) => ({ ...p, name: val }))
-                        }
-                      />
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Bio & Description *</Text>
-                      <TextInput
-                        style={[styles.input, styles.multilineInput]}
-                        placeholder="Histoire, spécialités et engagements culinaires..."
-                        placeholderTextColor="#94A3B8"
-                        multiline
-                        numberOfLines={3}
-                        value={traiteurForm.bio}
-                        onChangeText={(val) =>
-                          setTraiteurForm((p) => ({ ...p, bio: val }))
-                        }
-                      />
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Spécialités culinaires</Text>
-                      <View style={styles.chipsWrap}>
-                        {CUISINES.map((c) => {
-                          const active = traiteurForm.cuisine_type.includes(c);
-                          return (
-                            <TouchableOpacity
-                              key={c}
-                              style={[
-                                styles.multiChip,
-                                active && styles.multiChipActive,
-                              ]}
-                              onPress={() => toggleCuisine(c)}
-                            >
-                              <Text
-                                style={[
-                                  styles.multiChipText,
-                                  active && styles.multiChipTextActive,
-                                ]}
-                              >
-                                {c}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Zones de livraison</Text>
-                      <View style={styles.chipsWrap}>
-                        {ZONES.map((z) => {
-                          const active = traiteurForm.delivery_zones.includes(z);
-                          return (
-                            <TouchableOpacity
-                              key={z}
-                              style={[
-                                styles.multiChip,
-                                active && styles.multiChipActive,
-                              ]}
-                              onPress={() => toggleZone(z)}
-                            >
-                              <Text
-                                style={[
-                                  styles.multiChipText,
-                                  active && styles.multiChipTextActive,
-                                ]}
-                              >
-                                {z}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Numéro WhatsApp</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="Ex: +33 6 12 34 56 78"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="phone-pad"
-                        value={traiteurForm.whatsapp}
-                        onChangeText={(val) =>
-                          setTraiteurForm((p) => ({ ...p, whatsapp: val }))
-                        }
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.submitBtn,
-                        actionLoading && styles.btnDisabled,
-                      ]}
-                      disabled={actionLoading}
-                      onPress={handleCreateTraiteur}
-                      activeOpacity={0.85}
-                    >
-                      {actionLoading ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.submitBtnText}>Créer le traiteur</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </>
+                <NewTraiteurForm
+                  users={profiles}
+                  unavailableUserIds={traiteurs.map((t) => t.user_id)}
+                  onCancel={() => setView("liste")}
+                  onCreated={(created: Traiteur) => {
+                    setTraiteurs((prev) => [created, ...prev]);
+                    showSuccessMsg(
+                      created.is_active
+                        ? "Traiteur créé et publié !"
+                        : "Traiteur créé, non publié pour l'instant.",
+                    );
+                    setView("liste");
+                  }}
+                />
               )}
             </View>
           )}
@@ -1235,7 +932,10 @@ export default function AdminScreen() {
 
                     <TouchableOpacity
                       style={styles.addGoldBtn}
-                      onPress={() => setView("nouveau")}
+                      onPress={() => {
+                        setError(null);
+                        setView("nouveau");
+                      }}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="add" size={16} color="#FFFFFF" />
@@ -1395,157 +1095,19 @@ export default function AdminScreen() {
                   )}
                 </>
               ) : (
-                <>
-                  <TouchableOpacity
-                    style={styles.backLink}
-                    onPress={() => setView("liste")}
-                  >
-                    <Ionicons name="arrow-back" size={16} color="#64748B" />
-                    <Text style={styles.backLinkText}>Retour à la liste</Text>
-                  </TouchableOpacity>
-
-                  <Text style={styles.sectionTitle}>Nouveau Trajet GP</Text>
-
-                  <View style={styles.cardForm}>
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>GP Transporteur *</Text>
-                      <TouchableOpacity
-                        style={styles.selectBtn}
-                        onPress={() =>
-                          setUserPickerConfig({
-                            visible: true,
-                            title: "Sélectionner un transporteur GP",
-                            onSelect: (u) =>
-                              setGpForm((p) => ({ ...p, gp_id: u.id })),
-                          })
-                        }
-                      >
-                        <Text style={styles.selectBtnText}>
-                          {selectedGpUser
-                            ? `${selectedGpUser.full_name} (${selectedGpUser.phone || selectedGpUser.email})`
-                            : "Choisir un transporteur"}
-                        </Text>
-                        <Ionicons name="chevron-down" size={16} color="#64748B" />
-                      </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.inputGridRow}>
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Ville départ *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: Paris"
-                          placeholderTextColor="#94A3B8"
-                          value={gpForm.departure_city}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, departure_city: val }))
-                          }
-                        />
-                      </View>
-
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Pays départ *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: France"
-                          placeholderTextColor="#94A3B8"
-                          value={gpForm.departure_country}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, departure_country: val }))
-                          }
-                        />
-                      </View>
-                    </View>
-
-                    <View style={styles.inputGridRow}>
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Ville arrivée *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: Dakar"
-                          placeholderTextColor="#94A3B8"
-                          value={gpForm.arrival_city}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, arrival_city: val }))
-                          }
-                        />
-                      </View>
-
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Pays arrivée *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: Sénégal"
-                          placeholderTextColor="#94A3B8"
-                          value={gpForm.arrival_country}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, arrival_country: val }))
-                          }
-                        />
-                      </View>
-                    </View>
-
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>Date de départ *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="AAAA-MM-JJ (Ex: 2026-11-20)"
-                        placeholderTextColor="#94A3B8"
-                        value={gpForm.departure_date}
-                        onChangeText={(val) =>
-                          setGpForm((p) => ({ ...p, departure_date: val }))
-                        }
-                      />
-                    </View>
-
-                    <View style={styles.inputGridRow}>
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Kilos dispo *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: 23"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="numeric"
-                          value={gpForm.available_kg}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, available_kg: val }))
-                          }
-                        />
-                      </View>
-
-                      <View style={styles.flexField}>
-                        <Text style={styles.fieldLabel}>Prix au kilo (€) *</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="Ex: 10"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="numeric"
-                          value={gpForm.price_per_kg}
-                          onChangeText={(val) =>
-                            setGpForm((p) => ({ ...p, price_per_kg: val }))
-                          }
-                        />
-                      </View>
-                    </View>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.submitBtn,
-                        styles.submitBtnGold,
-                        actionLoading && styles.btnDisabled,
-                      ]}
-                      disabled={actionLoading}
-                      onPress={handleCreateGp}
-                      activeOpacity={0.85}
-                    >
-                      {actionLoading ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.submitBtnText}>Publier le trajet GP</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </>
+                <NewGpForm
+                  users={profiles}
+                  onCancel={() => setView("liste")}
+                  onCreated={(created: GpListing) => {
+                    setGpListings((prev) => [created, ...prev]);
+                    showSuccessMsg(
+                      created.is_active
+                        ? "Annonce GP créée et publiée !"
+                        : "Annonce GP créée, non publiée pour l'instant.",
+                    );
+                    setView("liste");
+                  }}
+                />
               )}
             </View>
           )}
@@ -1746,66 +1308,7 @@ export default function AdminScreen() {
               </View>
             </View>
           )}
-        </ScrollView>
-
-        {/* ── MODALE SÉLECTION UTILISATEUR ── */}
-        <Modal
-          transparent
-          animationType="fade"
-          visible={userPickerConfig.visible}
-          onRequestClose={() =>
-            setUserPickerConfig((prev) => ({ ...prev, visible: false }))
-          }
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.pickerModalCard}>
-              <View style={styles.pickerModalHeader}>
-                <Text style={styles.pickerModalTitle}>
-                  {userPickerConfig.title}
-                </Text>
-                <TouchableOpacity
-                  onPress={() =>
-                    setUserPickerConfig((prev) => ({ ...prev, visible: false }))
-                  }
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="close" size={20} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-                {profiles.map((user) => (
-                  <TouchableOpacity
-                    key={user.id}
-                    style={styles.pickerOptionItem}
-                    activeOpacity={0.7}
-                    onPress={() => {
-                      userPickerConfig.onSelect(user);
-                      setUserPickerConfig((prev) => ({
-                        ...prev,
-                        visible: false,
-                      }));
-                    }}
-                  >
-                    <View>
-                      <Text style={styles.pickerOptionText}>
-                        {user.full_name}
-                      </Text>
-                      <Text style={styles.pickerOptionSub}>
-                        {user.phone || user.email || "Pas de contact"}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={14}
-                      color="#CBD5E1"
-                    />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
+        </AppKeyboardScrollView>
 
         {/* ── MODALE DE CONFIRMATION DE SUPPRESSION ── */}
         <Modal
@@ -2453,37 +1956,10 @@ const styles = StyleSheet.create({
   },
 
   /* Forms */
-  backLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 4,
-  },
-  backLinkText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#64748B",
-  },
   sectionTitle: {
     fontSize: 16,
     fontWeight: "900",
     color: "#0F172A",
-  },
-  infoBannerBlue: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    borderRadius: 12,
-    padding: 10,
-  },
-  infoBannerBlueText: {
-    flex: 1,
-    fontSize: 11,
-    color: "#1E40AF",
-    lineHeight: 15,
   },
   cardForm: {
     backgroundColor: "#FFFFFF",
@@ -2524,54 +2000,12 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#0F172A",
   },
-  multilineInput: {
-    minHeight: 70,
-    textAlignVertical: "top",
-  },
   inputGridRow: {
     flexDirection: "row",
     gap: 10,
   },
   flexField: {
     flex: 1,
-  },
-  selectBtn: {
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  selectBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#0F172A",
-  },
-  chipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  multiChip: {
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-  },
-  multiChipActive: {
-    backgroundColor: "#0B3B24",
-  },
-  multiChipText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#475569",
-  },
-  multiChipTextActive: {
-    color: "#FFFFFF",
   },
   submitBtn: {
     backgroundColor: "#0B3B24",
@@ -2585,9 +2019,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 4,
     elevation: 2,
-  },
-  submitBtnGold: {
-    backgroundColor: "#D4870A",
   },
   submitBtnText: {
     color: "#FFFFFF",
@@ -2605,46 +2036,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
-  },
-  pickerModalCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: 20,
-    width: "100%",
-    maxWidth: 360,
-  },
-  pickerModalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
-    marginBottom: 8,
-  },
-  pickerModalTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-  pickerOptionItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F8FAFC",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  pickerOptionText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  pickerOptionSub: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 2,
   },
   modalCard: {
     backgroundColor: "#FFFFFF",

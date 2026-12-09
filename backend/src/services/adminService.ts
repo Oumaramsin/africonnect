@@ -65,6 +65,7 @@ export const createTraiteurFromUser = async (
     delivery_zones: string[];
     whatsapp?: string;
     image_url?: string;
+    is_active?: boolean;
   },
 ) => {
   return await db.$transaction(async (tx) => {
@@ -95,7 +96,7 @@ export const createTraiteurFromUser = async (
         delivery_zones: data.delivery_zones,
         whatsapp: data.whatsapp || null,
         image_url: data.image_url || null,
-        is_active: true,
+        is_active: data.is_active !== false,
       },
     });
 
@@ -112,8 +113,10 @@ export const createTraiteurFromUser = async (
           user_id: userId,
           type: "statut_partenaire",
           titre: "Statut Traiteur approuvé !",
-          message:
-            "Félicitations, votre compte a été validé en tant que traiteur partenaire Dabari ! Vous pouvez dès à présent configurer vos menus et recevoir des commandes.",
+          // Atelier créé masqué : il ne reçoit pas de commandes tant qu'un admin ne l'a pas activé
+          message: data.is_active !== false
+            ? "Félicitations, votre compte a été validé en tant que traiteur partenaire Dabari ! Vous pouvez dès à présent configurer vos menus et recevoir des commandes."
+            : "Félicitations, votre compte a été validé en tant que traiteur partenaire Dabari ! Vous pouvez dès à présent configurer vos menus ; votre atelier sera visible dès son activation par l'équipe Dabari.",
           data: { traiteur_id: traiteur.id },
         },
       });
@@ -213,6 +216,11 @@ export const createGpFromUser = async (
     departure_date: Date | string;
     available_kg: number;
     price_per_kg: number;
+    arrival_date?: Date | null;
+    pickup_address?: string | null;
+    dropoff_address?: string | null;
+    description?: string | null;
+    is_active?: boolean;
   },
 ) => {
   return await db.$transaction(async (tx) => {
@@ -234,14 +242,22 @@ export const createGpFromUser = async (
         departure_date: new Date(data.departure_date),
         available_kg: data.available_kg,
         price_per_kg: data.price_per_kg,
-        is_active: true,
+        arrival_date: data.arrival_date ?? null,
+        // Villes de dépôt et de retrait : celles du trajet, comme pour une annonce publiée par un GP
+        pickup_address: data.pickup_address ?? null,
+        pickup_city: data.departure_city,
+        dropoff_address: data.dropoff_address ?? null,
+        dropoff_city: data.arrival_city,
+        description: data.description ?? null,
+        is_active: data.is_active !== false,
       },
       include: {
         gp: true,
       },
     });
 
-    if (profile.role !== "admin") {
+    // Un traiteur qui propose aussi du transport garde son rôle (affichage de son espace traiteur)
+    if (profile.role !== "admin" && profile.role !== "traiteur") {
       await tx.profile.update({
         where: { id: userId },
         data: { role: "gp" },
@@ -254,8 +270,9 @@ export const createGpFromUser = async (
           user_id: userId,
           type: "statut_partenaire",
           titre: "Statut GP Transporteur approuvé !",
-          message:
-            "Félicitations, votre profil de transporteur GP Dabari a été approuvé ! Votre premier trajet a été publié avec succès.",
+          message: data.is_active !== false
+            ? "Félicitations, votre profil de transporteur GP Dabari a été approuvé ! Votre premier trajet a été publié avec succès."
+            : "Félicitations, votre profil de transporteur GP Dabari a été approuvé ! Votre premier trajet a été créé et sera visible dès son activation par l'équipe Dabari.",
           data: { listing_id: gpListing.id },
         },
       });

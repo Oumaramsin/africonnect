@@ -5,16 +5,12 @@ import {
   ChefHat,
   Plane,
   Users,
-  Smartphone,
-  MapPin,
   User,
   Trash2,
-  Lightbulb,
   ShieldCheck,
   Calendar,
   Scale,
   Banknote,
-  FileText,
   Info,
   ShieldAlert,
   Check,
@@ -25,6 +21,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { apiErrorMessage, authFetch, sendErrorMessage } from "@/lib/auth";
+import { GpCreateDialog, TraiteurCreateDialog } from "./AdminCreateDialogs";
 
 type Profile = {
   id: string;
@@ -76,30 +73,6 @@ type GpListing = {
 };
 
 type Tab = "traiteurs" | "gp" | "utilisateurs";
-
-const CUISINES = [
-  "senegalais",
-  "ivoirien",
-  "camerounais",
-  "congolais",
-  "malien",
-  "guineen",
-  "burkinabe",
-  "togolais",
-  "beninois",
-];
-const ZONES = [
-  "Paris",
-  "Saint-Denis",
-  "Aubervilliers",
-  "Montreuil",
-  "Créteil",
-  "Vitry-sur-Seine",
-  "Lyon",
-  "Marseille",
-  "Bordeaux",
-  "Toulouse",
-];
 
 // Mot de passe temporaire aléatoire (générateur cryptographique), toujours ≥ 8 caractères
 const generateTempPassword = () => {
@@ -168,31 +141,6 @@ export default function AdminDabariClient({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [deleteModal.isOpen, roleModal]);
 
-  // Formulaire traiteur
-  const [traiteurForm, setTraiteurForm] = useState({
-    user_id: "",
-    name: "",
-    bio: "",
-    cuisine_type: [] as string[],
-    delivery_zones: [] as string[],
-    whatsapp: "",
-    is_active: true,
-  });
-
-  // Formulaire GP
-  const [gpForm, setGpForm] = useState({
-    gp_id: "",
-    departure_city: "",
-    departure_country: "",
-    arrival_city: "",
-    arrival_country: "",
-    departure_date: "",
-    available_kg: "",
-    price_per_kg: "",
-    description: "",
-    is_active: true,
-  });
-
   // Formulaire utilisateur
   const [userForm, setUserForm] = useState({
     full_name: "",
@@ -246,24 +194,6 @@ export default function AdminDabariClient({
     } finally {
       setRoleLoading(false);
     }
-  };
-
-  const toggleCuisine = (c: string) => {
-    setTraiteurForm((prev) => ({
-      ...prev,
-      cuisine_type: prev.cuisine_type.includes(c)
-        ? prev.cuisine_type.filter((x) => x !== c)
-        : [...prev.cuisine_type, c],
-    }));
-  };
-
-  const toggleZone = (z: string) => {
-    setTraiteurForm((prev) => ({
-      ...prev,
-      delivery_zones: prev.delivery_zones.includes(z)
-        ? prev.delivery_zones.filter((x) => x !== z)
-        : [...prev.delivery_zones, z],
-    }));
   };
 
   // ── CRÉER UTILISATEUR ──
@@ -330,51 +260,6 @@ export default function AdminDabariClient({
       setUserForm({ full_name: "", phone: "", email: "" });
     } catch (err: unknown) {
       setError(sendErrorMessage(err, "Une erreur est survenue."));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ── CRÉER TRAITEUR ──
-  const handleCreateTraiteur = async () => {
-    if (!traiteurForm.user_id || !traiteurForm.name || !traiteurForm.bio) {
-      setError("Utilisateur, nom et bio requis");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await authFetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/admin`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            user_id: traiteurForm.user_id,
-            name: traiteurForm.name,
-            bio: traiteurForm.bio,
-            cuisine_type: traiteurForm.cuisine_type,
-            delivery_zones: traiteurForm.delivery_zones,
-            whatsapp: traiteurForm.whatsapp || null,
-            is_active: traiteurForm.is_active,
-          }),
-        },
-      );
-      const data = await response.json();
-      if (!response.ok) {
-        setError(apiErrorMessage(data, "Erreur lors de la création d'un traiteur"));
-        setLoading(false);
-        return;
-      }
-      setTraiteurs((prev) => [data.data.traiteur, ...prev]);
-
-      showSuccess("Traiteur créé et publié !");
-      setView("liste");
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      setError(e.message || "Une erreur est survenue.");
     } finally {
       setLoading(false);
     }
@@ -481,75 +366,6 @@ export default function AdminDabariClient({
     }
   };
 
-  // ── CRÉER GP ──
-  const handleCreateGp = async () => {
-    if (
-      !gpForm.gp_id ||
-      !gpForm.departure_city ||
-      !gpForm.arrival_city ||
-      !gpForm.departure_date
-    ) {
-      setError("Utilisateur, villes et date requis");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await authFetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/admin/gp`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            user_id: gpForm.gp_id,
-            departure_city: gpForm.departure_city,
-            departure_country: gpForm.departure_country,
-            arrival_city: gpForm.arrival_city,
-            arrival_country: gpForm.arrival_country,
-            departure_date: gpForm.departure_date,
-            available_kg: parseFloat(gpForm.available_kg) || 0,
-            price_per_kg: parseFloat(gpForm.price_per_kg) || 0,
-            description: gpForm.description || null,
-            is_active: gpForm.is_active,
-          }),
-        },
-      );
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error ||
-            data.message ||
-            "Erreur lors de la création de l'annonce GP",
-        );
-      }
-
-      setGpListings((prev) => [data.data.gp, ...prev]);
-      setGpForm({
-        gp_id: "",
-        departure_city: "",
-        departure_country: "",
-        arrival_city: "",
-        arrival_country: "",
-        departure_date: "",
-        available_kg: "",
-        price_per_kg: "",
-        description: "",
-        is_active: true,
-      });
-      showSuccess("Annonce GP créée et publiée !");
-      setView("liste");
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      setError(e.message || "Une erreur est survenue.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // ── TOGGLE GP ──
   const handleToggleGp = async (id: string, current: boolean) => {
     try {
@@ -631,14 +447,18 @@ export default function AdminDabariClient({
     );
   }, [gpListings, searchQuery]);
 
+  // Comptes qui ont déjà un atelier : non proposables pour un nouveau traiteur
+  const traiteurUserIds = useMemo(
+    () => new Set(traiteurs.map((t) => t.user_id).filter(Boolean)),
+    [traiteurs],
+  );
+
   const adminCount = useMemo(
     () => profiles.filter((p) => p.role === "admin").length,
     [profiles],
   );
 
   const inputClass =
-    "w-full px-4 py-3.5 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1D6B45] text-sm bg-white font-medium text-slate-800";
-  const selectClass =
     "w-full px-4 py-3.5 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#1D6B45] text-sm bg-white font-medium text-slate-800";
   const labelClass =
     "block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2";
@@ -988,7 +808,7 @@ export default function AdminDabariClient({
         {/* ── ONGLET TRAITEURS (Grille 3 Colonnes) ── */}
         {tab === "traiteurs" && (
           <>
-            {view === "liste" && (
+            {(
               <div className="space-y-6">
                 {/* Header Traiteurs */}
                 <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1114,160 +934,22 @@ export default function AdminDabariClient({
               </div>
             )}
 
-            {/* Vue Formulaire Nouveau Traiteur */}
+            {/* Fenêtre de création d'un traiteur (src/app/admin/AdminCreateDialogs.tsx) */}
             {view === "nouveau" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 max-w-3xl mx-auto shadow-xs space-y-6">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setView("liste")}
-                      className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors"
-                    >
-                      <ArrowLeft size={18} />
-                    </button>
-                    <h2 className="text-lg font-bold text-slate-900">
-                      Nouveau traiteur partenaire
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className={labelClass}>
-                      Compte utilisateur gestionnaire *
-                    </label>
-                    <select
-                      value={traiteurForm.user_id}
-                      onChange={(e) =>
-                        setTraiteurForm((p) => ({
-                          ...p,
-                          user_id: e.target.value,
-                        }))
-                      }
-                      className={selectClass}
-                    >
-                      <option value="">Sélectionner un utilisateur</option>
-                      {profiles.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.full_name} {p.phone ? `— ${p.phone}` : ""}{" "}
-                          {p.email && !p.email.includes("@dabari.app")
-                            ? `— ${p.email}`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Nom de l&apos;enseigne *</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Saveurs de Dakar, Les Délices d'Abidjan..."
-                      value={traiteurForm.name}
-                      onChange={(e) =>
-                        setTraiteurForm((p) => ({ ...p, name: e.target.value }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Histoire & Description *</label>
-                    <textarea
-                      rows={3}
-                      placeholder="Spécialités culinaires, prestations pour réceptions, expérience..."
-                      value={traiteurForm.bio}
-                      onChange={(e) =>
-                        setTraiteurForm((p) => ({ ...p, bio: e.target.value }))
-                      }
-                      className={inputClass + " resize-none"}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Numéro WhatsApp</label>
-                    <input
-                      type="tel"
-                      placeholder="Ex: +33 6 12 34 56 78"
-                      value={traiteurForm.whatsapp}
-                      onChange={(e) =>
-                        setTraiteurForm((p) => ({
-                          ...p,
-                          whatsapp: e.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Cuisines proposées</label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {CUISINES.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => toggleCuisine(c)}
-                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all capitalize cursor-pointer ${
-                            traiteurForm.cuisine_type.includes(c)
-                              ? "bg-[#1D6B45] text-white shadow-2xs"
-                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Zones de livraison</label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {ZONES.map((z) => (
-                        <button
-                          key={z}
-                          type="button"
-                          onClick={() => toggleZone(z)}
-                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                            traiteurForm.delivery_zones.includes(z)
-                              ? "bg-[#1D6B45] text-white shadow-2xs"
-                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                          }`}
-                        >
-                          {z}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="pt-2">
-                    <label className="flex items-center gap-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={traiteurForm.is_active}
-                        onChange={(e) =>
-                          setTraiteurForm((p) => ({
-                            ...p,
-                            is_active: e.target.checked,
-                          }))
-                        }
-                        className="w-4 h-4 accent-[#1D6B45]"
-                      />
-                      <span className="text-sm font-bold text-slate-800">
-                        Publier immédiatement
-                      </span>
-                    </label>
-                  </div>
-
-                  <button
-                    onClick={handleCreateTraiteur}
-                    disabled={loading}
-                    className="w-full bg-[#1D6B45] text-white py-4 rounded-2xl font-bold text-base hover:bg-[#155235] transition-all disabled:opacity-50 shadow-md cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    {loading ? "Création..." : "Enregistrer et activer le traiteur"}
-                  </button>
-                </div>
-              </div>
+              <TraiteurCreateDialog
+                profiles={profiles}
+                unavailableUserIds={traiteurUserIds}
+                onClose={() => setView("liste")}
+                onCreated={(traiteur) => {
+                  setTraiteurs((prev) => [traiteur, ...prev]);
+                  setView("liste");
+                  showSuccess(
+                    traiteur.is_active
+                      ? `Atelier « ${traiteur.name} » créé et activé.`
+                      : `Atelier « ${traiteur.name} » créé (masqué).`,
+                  );
+                }}
+              />
             )}
           </>
         )}
@@ -1275,7 +957,7 @@ export default function AdminDabariClient({
         {/* ── ONGLET GP COLIS (Grille 3 Colonnes) ── */}
         {tab === "gp" && (
           <>
-            {view === "liste" && (
+            {(
               <div className="space-y-6">
                 {/* Header GP */}
                 <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1399,206 +1081,21 @@ export default function AdminDabariClient({
               </div>
             )}
 
-            {/* Vue Formulaire Nouveau GP */}
+            {/* Fenêtre de création d'une annonce GP (src/app/admin/AdminCreateDialogs.tsx) */}
             {view === "nouveau" && (
-              <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 max-w-3xl mx-auto shadow-xs space-y-6">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setView("liste")}
-                      className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition-colors"
-                    >
-                      <ArrowLeft size={18} />
-                    </button>
-                    <h2 className="text-lg font-bold text-slate-900">
-                      Nouvelle annonce de vol GP
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className={labelClass}>Voyageur GP (Compte) *</label>
-                    <select
-                      value={gpForm.gp_id}
-                      onChange={(e) =>
-                        setGpForm((p) => ({ ...p, gp_id: e.target.value }))
-                      }
-                      className={selectClass}
-                    >
-                      <option value="">Sélectionner un utilisateur</option>
-                      {profiles.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.full_name} {p.phone ? `— ${p.phone}` : ""}{" "}
-                          {p.email && !p.email.includes("@dabari.app")
-                            ? `— ${p.email}`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelClass}>Ville de départ *</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Paris"
-                        value={gpForm.departure_city}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            departure_city: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Pays de départ *</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: France"
-                        value={gpForm.departure_country}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            departure_country: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelClass}>Ville d&apos;arrivée *</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Dakar"
-                        value={gpForm.arrival_city}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            arrival_city: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Pays d&apos;arrivée *</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Sénégal"
-                        value={gpForm.arrival_country}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            arrival_country: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Date de départ *</label>
-                    <input
-                      type="date"
-                      value={gpForm.departure_date}
-                      min={new Date().toISOString().split("T")[0]}
-                      onChange={(e) =>
-                        setGpForm((p) => ({
-                          ...p,
-                          departure_date: e.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelClass}>Kilos disponibles *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="Ex: 20"
-                        value={gpForm.available_kg}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            available_kg: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Prix au kilo (€) *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="Ex: 8"
-                        value={gpForm.price_per_kg}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            price_per_kg: e.target.value,
-                          }))
-                        }
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Description / Notes</label>
-                    <textarea
-                      rows={3}
-                      placeholder="Restrictions, points de rencontre, informations..."
-                      value={gpForm.description}
-                      onChange={(e) =>
-                        setGpForm((p) => ({
-                          ...p,
-                          description: e.target.value,
-                        }))
-                      }
-                      className={inputClass + " resize-none"}
-                    />
-                  </div>
-
-                  <div className="pt-2">
-                    <label className="flex items-center gap-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={gpForm.is_active}
-                        onChange={(e) =>
-                          setGpForm((p) => ({
-                            ...p,
-                            is_active: e.target.checked,
-                          }))
-                        }
-                        className="w-4 h-4 accent-[#1D6B45]"
-                      />
-                      <span className="text-sm font-bold text-slate-800">
-                        Publier immédiatement
-                      </span>
-                    </label>
-                  </div>
-
-                  <button
-                    onClick={handleCreateGp}
-                    disabled={loading}
-                    className="w-full bg-[#D4870A] text-white py-4 rounded-2xl font-bold text-base hover:bg-[#B8740A] transition-all disabled:opacity-50 shadow-md cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    {loading ? "Publication..." : "Publier l'annonce de vol GP"}
-                  </button>
-                </div>
-              </div>
+              <GpCreateDialog
+                profiles={profiles}
+                onClose={() => setView("liste")}
+                onCreated={(listing) => {
+                  setGpListings((prev) => [listing, ...prev]);
+                  setView("liste");
+                  showSuccess(
+                    listing.is_active
+                      ? `Annonce ${listing.departure_city} → ${listing.arrival_city} publiée.`
+                      : `Annonce ${listing.departure_city} → ${listing.arrival_city} créée (masquée).`,
+                  );
+                }}
+              />
             )}
           </>
         )}

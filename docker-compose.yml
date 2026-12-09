@@ -1,4 +1,10 @@
-version: '3.8'
+# Environnement de développement complet : docker compose up
+#   - site Next.js (webpack + rafraîchissement en direct) : http://localhost:3000
+#   - API Express (rechargement automatique)              : http://localhost:3001/api
+#   - PostgreSQL local                                    : localhost:5432 (afri / afri)
+#   - Adminer                                             : http://localhost:8080
+# Sous Windows, les événements de fichiers n'atteignent pas les conteneurs : la surveillance se fait
+# par polling (WATCHPACK_POLLING pour webpack, --poll pour ts-node-dev).
 
 services:
   db:
@@ -10,16 +16,89 @@ services:
       POSTGRES_PASSWORD: afri
       POSTGRES_DB: afri
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afri -d afri"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   adminer:
     image: adminer:latest
     container_name: africonnect-adminer
     restart: always
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+
+  api:
+    image: node:22-bookworm
+    container_name: africonnect-api
+    restart: unless-stopped
+    working_dir: /app
+    command: ["sh", "-c", "tr -d '\r' < /docker/dev-api.sh | sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: "3001"
+      DATABASE_URL: postgresql://afri:afri@db:5432/afri
+      JWT_SECRET: dev-docker-jwt-secret-non-utilise-en-production-0123456789
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000
+      PUBLIC_API_URL: http://localhost:3001/api
+      # Aucun service externe réel en local : stockage des photos sur disque, e-mails de test
+      R2_ACCOUNT_ID: ""
+      R2_ACCESS_KEY_ID: ""
+      R2_SECRET_ACCESS_KEY: ""
+      R2_BUCKET_NAME: ""
+      R2_PUBLIC_URL: ""
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: ""
+      STRIPE_SECRET_KEY: ""
+      PAYPAL_CLIENTID: ""
+      PAYPAL_SECRET: ""
+      PUSH_NOTIFICATIONS_DISABLED: "true"
+    ports:
+      - "127.0.0.1:3001:3001"
+      # Port du site : le conteneur « web » partage le réseau de l'API (network_mode ci-dessous)
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./backend:/app
+      # backend/.env pointe vers la production : masqué dans le conteneur par un fichier vide
+      - ./docker/no-secrets.env:/app/.env:ro
+      - ./docker:/docker:ro
+      - api_node_modules:/app/node_modules
+
+  web:
+    image: node:22-bookworm
+    container_name: africonnect-web
+    restart: unless-stopped
+    working_dir: /app
+    command: ["sh", "-c", "tr -d '\r' < /docker/dev-web.sh | sh"]
+    # Même réseau que l'API : localhost:3001 désigne l'API aussi bien pour le navigateur que pour
+    # le serveur Next.js (rendu serveur et réécriture /api/*)
+    network_mode: "service:api"
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api
+      WATCHPACK_POLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - .:/app
+      - ./docker:/docker:ro
+      - web_node_modules:/app/node_modules
+      - web_next:/app/.next
 
 volumes:
   postgres_data:
+  api_node_modules:
+  web_node_modules:
+  web_next:
